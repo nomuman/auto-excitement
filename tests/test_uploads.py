@@ -70,6 +70,36 @@ class UploadTest(unittest.TestCase):
         self.assertEqual(self.client.get(first["video_url"]).status_code, 404)
         self.assertEqual(self.client.get(second["video_url"]).content, b"second")
 
+    def test_only_declared_viewer_files_are_served(self):
+        for name in server.VIEWER_ASSETS:
+            self.assertTrue((server.ROOT / "static" / name).is_file())
+            (self.root / name).write_bytes(b"asset")
+            response = self.client.get("/" + name)
+            self.assertEqual((response.status_code, response.content), (200, b"asset"))
+        for name in ("private.mp4", "testing.js", "videos/old.mp4"):
+            (self.root / name).write_bytes(b"old")
+            for prefix in ("/", "/static/"):
+                self.assertEqual(self.client.get(prefix + name).status_code, 404)
+
+    def test_preview_only_exposes_the_normalized_file_after_processing(self):
+        item = self.upload(b"first", name="sample.mov").json()
+        job_id, path, _ = self.requests.get(timeout=5)
+        route = f"/jobs/{job_id}/preview"
+        self.assertEqual(self.client.get(route).status_code, 404)
+        normalized = path.with_suffix(".norm.mp4")
+        normalized.write_bytes(b"encoded")
+        self.assertEqual(self.client.get(route).status_code, 404)
+        job = server.jobs[job_id]
+        job.result = {"n_segments": 2}
+        job.done = True
+        response = self.client.get(route, headers={"Range": "bytes=0-2"})
+        self.assertEqual((response.status_code, response.content), (206, b"enc"))
+        self.assertEqual(response.headers["content-type"], "video/mp4")
+        self.assertEqual(response.headers["cache-control"], "no-store")
+        self.assertEqual(self.client.get(item["video_url"]).content, b"first")
+        server.remove_expired(float("inf"))
+        self.assertEqual(self.client.get(route).status_code, 404)
+
     def test_inactive_limit_does_not_interrupt_running_jobs_or_open_streams(self):
         item = self.upload(b"clip").json()
         job_id, path, _ = self.requests.get(timeout=5)
