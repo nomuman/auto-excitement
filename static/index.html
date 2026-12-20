@@ -1,980 +1,315 @@
 <!doctype html>
 <html lang="ja">
-<head>
-<meta charset="utf-8">
-<title>TRIBEv2 Viewer — fMRI 推定</title>
-<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
-<script type="importmap">
-{ "imports": {
-  "three": "https://cdn.jsdelivr.net/npm/three@0.169.0/build/three.module.js",
-  "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.169.0/examples/jsm/"
-} }
-</script>
-<style>
-  body { font-family: -apple-system, sans-serif; max-width: 1100px; margin: 1.5rem auto; padding: 0 1rem; color: #222; }
-  h1 { font-size: 1.4rem; margin: 0 0 0.5rem; }
-  .lead { color: #666; font-size: 0.9rem; margin-bottom: 1rem; }
-  .panels { display: grid; grid-template-columns: 1fr 1fr; gap: 1rem; }
-  @media (max-width: 800px) { .panels { grid-template-columns: 1fr; } }
-  video { width: 100%; background: #000; border-radius: 4px; }
-  .form { display: flex; gap: 0.5rem; align-items: center; margin-bottom: 1rem; flex-wrap: wrap; }
-  button { padding: 0.5rem 1rem; cursor: pointer; }
-  button:disabled { opacity: 0.5; cursor: not-allowed; }
-  .status { color: #555; font-size: 0.9rem; }
-  .progress { background: #eee; border-radius: 4px; height: 14px; margin: 0.4rem 0; overflow: hidden; }
-  .progress > div { height: 100%; background: linear-gradient(90deg,#3498db,#1abc9c); transition: width 1s linear; will-change: width; }
-  .phase { font-size: 0.8rem; color: #666; min-height: 1.1em; }
-  .scores { display: flex; gap: 0.5rem; margin: 0.6rem 0; flex-wrap: wrap; }
-  .score { flex: 1 1 22%; padding: 0.4rem 0.5rem; background: #f4f4f4; border-radius: 4px; min-width: 110px; }
-  .score small { display: block; color: #777; font-size: 0.7rem; }
-  .score b { font-size: 1.4rem; display: block; line-height: 1; }
-  .score.exc b { color: #d35400; }
-  .score.val b { color: #c0392b; }
-  .score.cog b { color: #6c3483; }
-  .score.nov b { color: #1e8449; }
-  canvas { background: #fff; }
-  details { margin-top: 1rem; color: #555; font-size: 0.85rem; }
-  .log { font-family: monospace; font-size: 0.75rem; color: #888; max-height: 6em; overflow: auto; background: #fafafa; padding: 0.3rem 0.5rem; border-radius: 3px; margin-top: 0.5rem; }
-  .brain-wrap { margin-top: 1rem; border: 1px solid #eee; border-radius: 4px; padding: 0.4rem 0.6rem; background: #fafafa; }
-  .brain-wrap h3 { font-size: 0.95rem; margin: 0 0 0.4rem; color: #333; display: flex; align-items: center; gap: 0.5rem; flex-wrap: wrap; }
-  .brain-wrap canvas { width: 100%; height: 360px; display: block; background: linear-gradient(180deg,#1a1f2c,#0a0e16); border-radius: 4px; touch-action: none; }
-  .brain-wrap .meta { font-size: 0.78rem; color: #888; margin-top: 0.3rem; font-family: monospace; }
-  .filmstrip-wrap { margin-top: 1rem; }
-  .filmstrip-wrap h3 { font-size: 0.95rem; margin: 0 0 0.4rem; color: #333; }
-  .filmstrip { display: flex; overflow-x: auto; gap: 2px; padding-bottom: 0.4rem; border: 1px solid #eee; border-radius: 4px; background: #fafafa; }
-  .filmstrip .cell { position: relative; flex: 0 0 auto; cursor: pointer; display: flex; flex-direction: column; }
-  .filmstrip .frame { display: block; height: 72px; opacity: 0.65; transition: opacity .15s, outline .15s; outline: 0 solid transparent; }
-  .filmstrip .brain { display: block; height: 64px; opacity: 0.85; }
-  .filmstrip .cell:hover .frame { opacity: 1; }
-  .filmstrip .cell.active .frame { opacity: 1; outline: 3px solid #d35400; outline-offset: -3px; }
-  .filmstrip .cell.active .brain { opacity: 1; }
-  .filmstrip .label { font-family: monospace; font-size: 0.65rem; text-align: center; color: #666; padding: 1px; background: rgba(255,255,255,0.85); position: absolute; top: 56px; left: 50%; transform: translateX(-50%); border-radius: 2px; pointer-events: none; }
-  .filmstrip .cell.active .label { background: #d35400; color: white; }
-  .scorebar { display: block; height: 4px; }
-  .timeline { display: none; margin-top: 1rem; border: 1px solid #eee; border-radius: 4px; padding: 0.4rem 0.5rem; background: #fff; }
-  .timeline.show { display: block; }
-  .timeline h3 { font-size: 0.95rem; margin: 0 0 0.4rem; color: #333; }
-  .lane { position: relative; width: 100%; cursor: crosshair; user-select: none; }
-  .lane + .lane { margin-top: 4px; }
-  .lane canvas { display: block; width: 100%; }
-  .lane-label { position: absolute; top: 2px; left: 4px; font-size: 0.7rem; color: rgba(0,0,0,0.55); background: rgba(255,255,255,0.7); padding: 0 4px; border-radius: 2px; pointer-events: none; z-index: 2; }
-  .words-strip { position: relative; height: 28px; background: #fafafa; overflow: hidden; }
-  .words-strip .w { position: absolute; top: 6px; font-size: 0.72rem; color: #333; white-space: nowrap; transform: translateX(-50%); padding: 1px 2px; border-radius: 2px; transition: background .1s, color .1s; pointer-events: none; }
-  .words-strip .w.spoken { background: #d35400; color: white; }
-  .timeline-cursor { position: absolute; top: 0; bottom: 0; width: 1px; background: rgba(0,0,0,0.65); pointer-events: none; z-index: 3; }
-  .cut-overlay { position: absolute; top: 0; bottom: 0; background: rgba(40,40,40,0.55); pointer-events: none; z-index: 2; mix-blend-mode: multiply; }
-  .cut-tool { display: none; margin-top: 1rem; border: 1px solid #eee; border-radius: 4px; padding: 0.5rem 0.7rem; background: #fff; }
-  .cut-tool.show { display: block; }
-  .cut-tool h3 { font-size: 0.95rem; margin: 0 0 0.4rem; color: #333; display: flex; align-items: center; gap: 0.5rem; flex-wrap: wrap; }
-  .cut-tool input[type=range] { width: 200px; }
-  .cut-tool pre { background: #1e2530; color: #d6dde8; padding: 0.6rem; border-radius: 4px; font-size: 0.78rem; overflow-x: auto; line-height: 1.45; margin: 0.4rem 0; }
-  .cut-tool button { padding: 0.4rem 0.8rem; cursor: pointer; margin-right: 0.4rem; }
-  .cut-summary { font-size: 0.85rem; color: #555; margin: 0.2rem 0 0.4rem; }
-</style>
-</head>
-<body>
-<h1>TRIBEv2 で動画の反応を予測する</h1>
-<p class="lead">映像・音声・文字起こしから予測した脳活動を、7つのネットワークに分けて表示します。グラフはモデルの出力で、視聴者の感情を測った値ではありません。</p>
-<p class="lead">処理が終わった動画と表示データは、最後のアクセスから約1時間後に削除されます。モデルのキャッシュは別に残る場合があります。</p>
-
-<div class="form">
-  <input type="file" id="file" aria-label="解析する動画" accept=".mp4,.mov,.m4v,.webm,.mkv,.avi,.mpg,.mpeg,.3gp,.ts">
-  <label style="font-size:0.85rem;color:#555;">言語
-    <select id="language" style="padding:0.3rem;">
-      <option value="english" selected>English</option>
-      <option value="japanese_translate">日本語 → 英訳して推論</option>
-      <option value="japanese">日本語（翻訳なし）</option>
-      <option value="french">Français</option>
-      <option value="spanish">Español</option>
-      <option value="dutch">Nederlands</option>
-      <option value="chinese">中文</option>
-    </select>
-  </label>
-  <button id="run">予測する</button>
-  <span class="status" id="status" role="status">待機中</span>
-</div>
-<p style="color:#888;font-size:0.78rem;margin:0 0 0.5rem;">
-  ※ TRIBEv2 の脳予測は英語ネイティブ刺激で学習されています。日本語等の非英語で文字起こしは出ますが、言語ネットワークの予測精度は低下します（視覚・聴覚は機能します）。
-</p>
-<div class="progress"><div id="bar" style="width:0%"></div></div>
-<div class="phase" id="phase"></div>
-<div class="log" id="log"></div>
-
-<div id="results" hidden>
-<div class="panels">
-  <div>
-    <video id="video" controls playsinline></video>
-    <div class="scores">
-      <div class="score exc"><small>Excitement<br>感覚×注意の関与</small><b id="excVal">—</b></div>
-      <div class="score val"><small>Valence<br>辺縁系の相対値</small><b id="valVal">—</b></div>
-      <div class="score cog"><small>Cognitive Load<br>制御 (FPCN+DAN)</small><b id="cogVal">—</b></div>
-      <div class="score nov"><small>Novelty<br>腹側注意系と平均の差</small><b id="novVal">—</b></div>
-    </div>
-  </div>
-  <div>
-    <canvas id="chart" height="280"></canvas>
-  </div>
-</div>
-
-<div class="timeline" id="timeline">
-  <h3>タイムライン <span style="font-weight:normal;color:#888;font-size:0.8rem">（クリックでシーク）</span></h3>
-  <div class="lane" id="waveLane">
-    <span class="lane-label">audio waveform</span>
-    <canvas id="waveCanvas" height="60"></canvas>
-    <div class="timeline-cursor" id="waveCursor"></div>
-  </div>
-  <div class="lane" id="wordsLane">
-    <span class="lane-label">transcript</span>
-    <div class="words-strip" id="wordsStrip"></div>
-    <div class="timeline-cursor" id="wordsCursor"></div>
-  </div>
-  <div class="lane" id="axesLane">
-    <span class="lane-label">brain state axes (z)</span>
-    <canvas id="axesCanvas" height="100"></canvas>
-    <div class="timeline-cursor" id="axesCursor"></div>
-  </div>
-  <div class="lane" id="pcaLane">
-    <span class="lane-label">latent space (PCA top-3)</span>
-    <canvas id="pcaCanvas" height="80"></canvas>
-    <div class="timeline-cursor" id="pcaCursor"></div>
-  </div>
-</div>
-
-<div class="brain-wrap" id="brainWrap" style="display:none">
-  <h3>fsaverage5 脳活動（クライアント側 WebGL レンダリング）
-    <span style="font-weight:normal;color:#888;font-size:0.78rem;">— ドラッグ回転 / ホイール拡大 / 動画再生位置に追従</span>
-    <span style="flex:1"></span>
-    <label style="font-size:0.8rem;color:#555;font-weight:normal;">閾値
-      <input type="range" id="brainThresh" min="0" max="1" step="0.02" value="0.6" style="width:120px;vertical-align:middle;">
-      <span id="brainThreshVal" style="font-family:monospace;">0.60</span>
-    </label>
-  </h3>
-  <canvas id="brainCanvas"></canvas>
-  <div class="meta" id="brainMeta">—</div>
-</div>
-
-<div class="cut-tool" id="cutTool">
-  <h3>退屈カット
-    <span style="font-weight:normal;color:#666;font-size:0.8rem;">— excitement &lt;</span>
-    <input type="range" id="cutThresh" min="-2" max="2" step="0.05" value="-0.3">
-    <span id="cutThreshVal" style="font-family:monospace;">-0.30</span>
-    <span style="font-weight:normal;color:#666;font-size:0.8rem;">をカット</span>
-    <span style="flex:1"></span>
-    <span style="font-weight:normal;color:#888;font-size:0.78rem;">最低継続秒数</span>
-    <input type="number" id="cutMinKeep" min="0" max="10" step="0.5" value="1.0" style="width:60px;">
-    <span style="font-weight:normal;color:#888;font-size:0.78rem;">s</span>
-  </h3>
-  <div class="cut-summary" id="cutSummary">—</div>
-  <pre id="ffmpegCmd">—</pre>
-  <button id="previewCut">▶ ブラウザでプレビュー再生</button>
-  <button id="copyFfmpeg">コマンドをコピー</button>
-  <button id="downloadFfmpeg">.sh をダウンロード</button>
-  <span style="color:#888;font-size:0.78rem;">※ 入力ファイル名はプレースホルダ <code>input.mp4</code>。実ファイル名に書き換えてから実行</span>
-</div>
-
-<div class="filmstrip-wrap" id="stripWrap" style="display:none">
-  <h3>シーン × 脳活動 タイムライン <span style="font-weight:normal;color:#888;font-size:0.8rem">（上=動画フレーム、下=fsaverage5 表面の予測活動 / クリックでシーク）</span></h3>
-  <div class="filmstrip" id="strip"></div>
-</div>
-
-</div>
-<details>
-<summary>4つの指標と主成分の読み方</summary>
-<p>同じ動画の中で予測値がどう変わるかを見ます。z は各系列から平均を引き、標準偏差で割る操作です。変動がほぼない場合は 0 とします。</p>
-<ul>
-  <li><b>Excitement</b>　視覚・体性感覚運動・背側注意・腹側注意の平均を標準化し、標準化したデフォルトモードの値を引いて 2 で割ります。</li>
-  <li><b>Valence</b>　辺縁系の z 値です。正の値だけで快・不快は判定できません。</li>
-  <li><b>Cognitive Load</b>　前頭頭頂系と背側注意系の平均を標準化した値です。</li>
-  <li><b>Novelty</b>　腹側注意系から 7 系統の平均を引き、その差を標準化します。</li>
-  <li><b>PC1〜3</b>　脳表面の予測値の変動を説明する主成分です。各成分の寄与率は結果の pca_var に入ります。</li>
-</ul>
-
-</details>
-
-<script>
-const fileInput = document.getElementById('file');
-const runBtn = document.getElementById('run');
-const statusEl = document.getElementById('status');
-const phaseEl = document.getElementById('phase');
-const logEl = document.getElementById('log');
-const barEl = document.getElementById('bar');
-const video = document.getElementById('video');
-const scoreEls = {
-  excitement: document.getElementById('excVal'),
-  valence: document.getElementById('valVal'),
-  cognitive_load: document.getElementById('cogVal'),
-  novelty: document.getElementById('novVal'),
-};
-let chart = null;
-let data = null;
-let evtSource = null;
-
-const colors = {
-  Visual:'#e74c3c', Somatomotor:'#3498db', DorsalAttn:'#2ecc71',
-  VentralAttn:'#9b59b6', Limbic:'#f1c40f', FrontoParietal:'#e67e22', Default:'#1abc9c',
-  excitement:'#d35400', valence:'#c0392b', cognitive_load:'#6c3483', novelty:'#1e8449',
-  pc1:'#444', pc2:'#888', pc3:'#bbb',
-};
-const AXIS_KEYS = ['excitement', 'valence', 'cognitive_load', 'novelty'];
-
-const PHASES = [
-  ["Upload",              0,  3],
-  ["Extract audio",       3,  5],
-  ["Extracting words",    5,  8],
-  ["Add context",         8,  9],
-  ["Computing word embeddings", 9, 10],
-  ["Loading weights",    10, 12],
-  ["Encoding video",     12, 60],
-  ["Building dataloader",60, 62],
-  ["Reducing",           62, 64],
-  ["Extracting thumbnails", 64, 80],
-  ["Decoding audio waveform", 80, 92],
-  ["Saving predictions", 92, 100],
-];
-
-function setBarFromPhase(phase, pct) {
-  const step = PHASES.find(([name]) => name === phase);
-  if (!step) return;
-  const [, start, end] = step;
-  const value = start + (end - start) * Math.max(0, Math.min(100, pct)) / 100;
-  barEl.style.width = Math.max(parseFloat(barEl.style.width), value) + '%';
-}
-
-function resetBar() {
-  barEl.style.width = '0%';
-}
-
-function appendLog(s) {
-  const div = document.createElement('div');
-  div.textContent = s;
-  logEl.appendChild(div);
-  logEl.scrollTop = logEl.scrollHeight;
-}
-
-function uploadWithProgress(url, formData, onProgress) {
-  return new Promise((resolve, reject) => {
-    const xhr = new XMLHttpRequest();
-    xhr.open('POST', url);
-    xhr.upload.onprogress = (e) => {
-      if (e.lengthComputable) onProgress(e.loaded, e.total);
-    };
-    xhr.upload.onload = () => onProgress(1, 1, true);  // upload bytes done
-    xhr.onload = () => resolve({ status: xhr.status, body: xhr.responseText });
-    xhr.onerror = () => reject(new Error('network error'));
-    xhr.onabort = () => reject(new Error('aborted'));
-    xhr.send(formData);
-  });
-}
-
-runBtn.onclick = async () => {
-  const f = fileInput.files[0];
-  if (!f || f.size === 0) { statusEl.textContent = '空でない動画ファイルを選んでください。'; return; }
-  if (evtSource) evtSource.close();
-  document.getElementById('results').hidden = true;
-  document.getElementById('brainWrap').style.display = 'none';
-  setPreviewMode(false);
-  video.pause();
-  video.removeAttribute('src');
-  video.load();
-  data = null;
-  brainState.preds = null;
-  if (chart) chart.destroy();
-  chart = null;
-  runBtn.disabled = true;
-  logEl.innerHTML = '';
-  resetBar();
-  phaseEl.textContent = '';
-  const sizeMB = (f.size/1e6).toFixed(1);
-  statusEl.textContent = `アップロード開始… (${sizeMB} MB)`;
-  const fd = new FormData();
-  fd.append('video', f);
-  fd.append('language', document.getElementById('language').value);
-  const t0 = Date.now();
-  let job_id, video_url;
-  let lastTick = Date.now(), lastLoaded = 0;
-  try {
-    const resp = await uploadWithProgress('/predict', fd, (loaded, total, done) => {
-      if (done) {
-        phaseEl.textContent = `アップロード完了 (${sizeMB} MB) — サーバ受領待ち…`;
-        setBarFromPhase('Upload', 100);
-        return;
-      }
-      const pct = total > 0 ? Math.round(100 * loaded / total) : 0;
-      const now = Date.now();
-      const dt = (now - lastTick) / 1000;
-      let speedTxt = '';
-      if (dt > 0.25) {
-        const mbps = ((loaded - lastLoaded) / 1e6) / dt;
-        speedTxt = ` @ ${mbps.toFixed(1)} MB/s`;
-        lastTick = now; lastLoaded = loaded;
-      }
-      phaseEl.textContent = `アップロード ${(loaded/1e6).toFixed(1)}/${(total/1e6).toFixed(1)} MB (${pct}%)${speedTxt}`;
-      setBarFromPhase('Upload', pct);
-      statusEl.textContent = `アップロード中…`;
-    });
-    if (resp.status >= 400) throw new Error(resp.body || `HTTP ${resp.status}`);
-    const obj = JSON.parse(resp.body);
-    job_id = obj.job_id; video_url = obj.video_url;
-    video.src = video_url;
-    statusEl.textContent = '推論中…';
-    phaseEl.textContent = '';
-  } catch (e) {
-    statusEl.textContent = 'アップロード失敗: ' + e.message;
-    runBtn.disabled = false;
-    return;
-  }
-
-  evtSource = new EventSource(`/events/${job_id}`);
-  evtSource.onmessage = (ev) => {
-    const m = JSON.parse(ev.data);
-    if (m.type === 'progress') {
-      phaseEl.textContent = `${m.phase} — ${m.percent}%`;
-      setBarFromPhase(m.phase, m.percent);
-    } else if (m.type === 'log') {
-      appendLog(m.message);
-    } else if (m.type === 'error') {
-      statusEl.textContent = 'エラー: ' + m.message;
-    }
-  };
-  evtSource.addEventListener('result', (ev) => {
-    data = JSON.parse(ev.data);
-    barEl.style.width = '100%';
-    document.getElementById('results').hidden = false;
-    phaseEl.textContent = '';
-    const dt = ((Date.now()-t0)/1000).toFixed(1);
-    statusEl.textContent = `完了 (${dt}s, セグメント ${data.n_segments}, TR ${data.tr.toFixed(2)}s)`;
-    drawChart();
-    renderFilmstrip();
-    renderTimeline();
-    const result = data;
-    loadBrainForJob(result).catch(() => {
-      if (data === result) document.getElementById('brainMeta').textContent = '描画用データを読み込めませんでした。';
-    });
-    evtSource.close();
-    runBtn.disabled = false;
-  });
-  evtSource.addEventListener('error', (ev) => {
-    if (ev.data) {
-      const message = JSON.parse(ev.data).message;
-      statusEl.textContent = '処理に失敗しました。動画の形式とサーバーログを確認してください。';
-      appendLog(message);
-      evtSource.close();
-      runBtn.disabled = false;
-      return;
-    }
-    if (evtSource.readyState === EventSource.CLOSED) {
-      statusEl.textContent = '接続が終了しました。動画を選び直してください。';
-      runBtn.disabled = false;
-    }
-  });
-};
-
-function drawChart() {
-  const ctx = document.getElementById('chart');
-  if (chart) chart.destroy();
-  const datasets = [];
-  for (const [name, vals] of Object.entries(data.networks)) {
-    datasets.push({
-      label: name,
-      data: data.times.map((t, i) => ({ x: t, y: vals[i] })),
-      borderColor: colors[name] || '#888', borderWidth: 1.2, pointRadius: 0, tension: 0.2, yAxisID: 'y',
-    });
-  }
-  AXIS_KEYS.forEach(k => {
-    if (!data.axes || !data.axes[k]) return;
-    datasets.push({
-      label: k,
-      data: data.times.map((t, i) => ({ x: t, y: data.axes[k][i] })),
-      borderColor: colors[k],
-      borderWidth: k === 'excitement' ? 2.6 : 1.8,
-      pointRadius: 0, tension: 0.2, yAxisID: 'y2', borderDash: [4,2],
-    });
-  });
-  chart = new Chart(ctx, {
-    type: 'line',
-    data: { datasets },
-    options: {
-      animation: false, responsive: true, interaction: { mode: 'nearest', axis: 'x' },
-      scales: {
-        x: { type: 'linear', title: { display: true, text: '時間 (s)' } },
-        y: { position: 'left', title: { display: true, text: 'ネットワーク平均 (a.u.)' } },
-        y2:{ position: 'right', title: { display: true, text: 'スコア (z)' }, grid: { display: false } },
-      },
-      plugins: { legend: { position: 'bottom', labels: { boxWidth: 10, font: { size: 10 } } } },
-    },
-    plugins: [cursorPlugin],
-  });
-}
-
-function videoDuration() {
-  if (video.duration && isFinite(video.duration)) return video.duration;
-  if (data && data.times.length) return data.times[data.times.length-1] + (data.tr || 1);
-  return 1;
-}
-
-function renderTimeline() {
-  const tl = document.getElementById('timeline');
-  if (!data) { tl.classList.remove('show'); return; }
-  tl.classList.add('show');
-  document.getElementById('cutTool').classList.add('show');
-  // wait one frame so layout sees the new display:block before canvases measure clientWidth
-  requestAnimationFrame(() => {
-    drawWaveCanvas();
-    drawAxesCanvas();
-    drawPcaCanvas();
-    renderWordsStrip();
-    updateCutPreview();
-  });
-  // wire click-to-seek on each lane
-  ['waveLane', 'wordsLane', 'axesLane', 'pcaLane'].forEach(id => {
-    const el = document.getElementById(id);
-    el.onclick = (e) => {
-      const r = el.getBoundingClientRect();
-      const x = (e.clientX - r.left) / r.width;
-      video.currentTime = Math.max(0, Math.min(videoDuration(), x * videoDuration()));
-      video.play().catch(()=>{});
-    };
-  });
-}
-
-function fitCanvas(c) {
-  const dpr = window.devicePixelRatio || 1;
-  const w = c.parentElement.clientWidth;
-  const h = c.height;
-  c.width = Math.max(1, Math.floor(w * dpr));
-  c.style.width = w + 'px';
-  c.style.height = h + 'px';
-  const ctx = c.getContext('2d');
-  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-  return { ctx, w, h };
-}
-
-function drawWaveCanvas() {
-  const c = document.getElementById('waveCanvas');
-  const { ctx, w, h } = fitCanvas(c);
-  ctx.clearRect(0, 0, w, h);
-  const wave = data.waveform || [];
-  if (!wave.length) return;
-  const mid = h / 2;
-  ctx.fillStyle = '#3498db';
-  for (let i = 0; i < wave.length; i++) {
-    const x = (i / wave.length) * w;
-    const x2 = ((i + 1) / wave.length) * w;
-    const amp = wave[i] * (h * 0.45);
-    ctx.fillRect(x, mid - amp, Math.max(1, x2 - x), amp * 2);
-  }
-}
-
-function _drawSeries(canvasId, series) {
-  // series: [{name, values, color, width?}]
-  const c = document.getElementById(canvasId);
-  const { ctx, w, h } = fitCanvas(c);
-  ctx.clearRect(0, 0, w, h);
-  if (!series.length) return;
-  const dur = videoDuration();
-  let lo = Infinity, hi = -Infinity;
-  for (const s of series) for (const v of s.values) {
-    if (v < lo) lo = v; if (v > hi) hi = v;
-  }
-  if (!isFinite(lo)) return;
-  lo = Math.min(lo, -0.5); hi = Math.max(hi, 0.5);
-  const span = Math.max(1e-9, hi - lo);
-  const yOf = v => h - 6 - ((v - lo) / span) * (h - 12);
-  // zero baseline
-  ctx.strokeStyle = '#eee'; ctx.lineWidth = 1;
-  ctx.beginPath(); ctx.moveTo(0, yOf(0)); ctx.lineTo(w, yOf(0)); ctx.stroke();
-  // legend
-  ctx.font = '10px sans-serif'; ctx.textBaseline = 'top';
-  let lx = 60;
-  for (const s of series) {
-    ctx.fillStyle = s.color;
-    ctx.fillRect(lx, 4, 10, 2);
-    ctx.fillText(s.name, lx + 14, 1);
-    lx += 14 + ctx.measureText(s.name).width + 12;
-  }
-  // lines
-  for (const s of series) {
-    ctx.strokeStyle = s.color; ctx.lineWidth = s.width || 1.6;
-    ctx.beginPath();
-    for (let i = 0; i < s.values.length; i++) {
-      const x = (data.times[i] / dur) * w;
-      const y = yOf(s.values[i]);
-      if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
-    }
-    ctx.stroke();
-  }
-}
-
-function drawAxesCanvas() {
-  const ax = (data && data.axes) || {};
-  const series = AXIS_KEYS
-    .filter(k => Array.isArray(ax[k]))
-    .map(k => ({ name: k, values: ax[k], color: colors[k], width: k === 'excitement' ? 2.2 : 1.6 }));
-  _drawSeries('axesCanvas', series);
-}
-
-function drawPcaCanvas() {
-  const pca = (data && data.pca) || [];
-  const labels = pca.map((_, i) => `PC${i+1}` + (data.pca_var && data.pca_var[i] != null ? ` (${(data.pca_var[i]*100).toFixed(0)}%)` : ''));
-  const series = pca.map((vals, i) => ({
-    name: labels[i], values: vals,
-    color: [colors.pc1, colors.pc2, colors.pc3][i] || '#ccc',
-    width: 1.4,
-  }));
-  _drawSeries('pcaCanvas', series);
-}
-
-function renderWordsStrip() {
-  const strip = document.getElementById('wordsStrip');
-  strip.innerHTML = '';
-  const dur = videoDuration();
-  (data.words || []).forEach((w, i) => {
-    const s = document.createElement('span');
-    s.className = 'w'; s.dataset.idx = i;
-    s.dataset.start = w.t; s.dataset.end = w.t + Math.max(0.05, w.d);
-    s.style.left = ((w.t + w.d / 2) / dur * 100).toFixed(3) + '%';
-    s.textContent = w.text;
-    strip.appendChild(s);
-  });
-}
-
-function updateTimelineCursor() {
-  const dur = videoDuration();
-  const xPct = Math.max(0, Math.min(1, video.currentTime / dur)) * 100;
-  ['waveCursor', 'wordsCursor', 'axesCursor', 'pcaCursor'].forEach(id => {
-    document.getElementById(id).style.left = xPct.toFixed(3) + '%';
-  });
-  // highlight currently spoken word
-  const t = video.currentTime;
-  const ws = document.querySelectorAll('#wordsStrip .w');
-  for (const el of ws) {
-    const start = parseFloat(el.dataset.start);
-    const end = parseFloat(el.dataset.end);
-    el.classList.toggle('spoken', t >= start && t < end);
-  }
-}
-
-let _resizeT = null;
-window.addEventListener('resize', () => {
-  if (!data) return;
-  clearTimeout(_resizeT);
-  _resizeT = setTimeout(() => { drawWaveCanvas(); drawAxesCanvas(); drawPcaCanvas(); updateCutPreview(); }, 80);
-});
-
-function computeKeptIntervals(threshold, minKeepSec) {
-  const exc = (data.axes && data.axes.excitement) || [];
-  const tr = data.tr || 1;
-  const intervals = [];
-  let runStart = null;
-  for (let i = 0; i < exc.length; i++) {
-    const t = data.times[i];
-    if (exc[i] >= threshold) {
-      if (runStart === null) runStart = t;
-    } else if (runStart !== null) {
-      intervals.push([runStart, t]);
-      runStart = null;
-    }
-  }
-  if (runStart !== null) intervals.push([runStart, data.times[exc.length-1] + tr]);
-  return intervals.filter(([s,e]) => (e - s) >= (minKeepSec || 0));
-}
-
-function genFfmpeg(intervals, inputName, outputName) {
-  if (!intervals.length) {
-    return '# 全セグメントが閾値未満 — 残るものがありません。閾値を下げてください。\n';
-  }
-  const sel = intervals.map(([s,e]) => `between(t,${s.toFixed(2)},${e.toFixed(2)})`).join('+');
-  return `# excitement >= ${parseFloat(document.getElementById('cutThresh').value).toFixed(2)} の区間のみ残す
-ffmpeg -i "${inputName}" \\
-  -vf "select='${sel}',setpts=N/FRAME_RATE/TB" \\
-  -af "aselect='${sel}',asetpts=N/SR/TB" \\
-  -c:v libx264 -preset fast -crf 20 -c:a aac -b:a 192k \\
-  "${outputName}"
-`;
-}
-
-function paintCutOverlays(intervals) {
-  const dur = videoDuration();
-  // intervals are KEPT — invert to find DROPPED ranges
-  const dropped = [];
-  let cursor = 0;
-  for (const [s, e] of intervals) {
-    if (s > cursor) dropped.push([cursor, s]);
-    cursor = e;
-  }
-  if (cursor < dur) dropped.push([cursor, dur]);
-  ['waveLane', 'wordsLane', 'axesLane', 'pcaLane'].forEach(id => {
-    const lane = document.getElementById(id);
-    lane.querySelectorAll('.cut-overlay').forEach(el => el.remove());
-    for (const [s, e] of dropped) {
-      const ov = document.createElement('div');
-      ov.className = 'cut-overlay';
-      ov.style.left = (100 * s / dur).toFixed(3) + '%';
-      ov.style.width = (100 * (e - s) / dur).toFixed(3) + '%';
-      lane.appendChild(ov);
-    }
-  });
-  // also dim filmstrip cells that fall in dropped zones
-  const cells = document.querySelectorAll('#strip .cell');
-  cells.forEach(cell => {
-    const t = parseFloat(cell.dataset.t);
-    const inKept = intervals.some(([s,e]) => t >= s && t < e);
-    cell.style.opacity = inKept ? '' : '0.25';
-  });
-}
-
-function updateCutPreview() {
-  if (!data || !data.axes || !data.axes.excitement) return;
-  const thresh = parseFloat(document.getElementById('cutThresh').value);
-  const minKeep = parseFloat(document.getElementById('cutMinKeep').value) || 0;
-  document.getElementById('cutThreshVal').textContent = thresh.toFixed(2);
-  const intervals = computeKeptIntervals(thresh, minKeep);
-  const totalKept = intervals.reduce((a, [s,e]) => a + (e - s), 0);
-  const dur = videoDuration();
-  document.getElementById('cutSummary').innerHTML =
-    `${intervals.length} 区間 残る — 合計 <b>${totalKept.toFixed(1)}s</b> / ${dur.toFixed(1)}s ` +
-    `(${dur > 0 ? (100*totalKept/dur).toFixed(0) : 0}%)　削除 <b>${(dur-totalKept).toFixed(1)}s</b>`;
-  document.getElementById('ffmpegCmd').textContent = genFfmpeg(intervals, 'input.mp4', 'output_kept.mp4');
-  paintCutOverlays(intervals);
-}
-
-let _previewMode = false;
-let _previewIntervals = [];
-
-function _currentIntervals() {
-  const thresh = parseFloat(document.getElementById('cutThresh').value);
-  const minKeep = parseFloat(document.getElementById('cutMinKeep').value) || 0;
-  return computeKeptIntervals(thresh, minKeep);
-}
-
-function _enforcePreview() {
-  if (!_previewMode || !_previewIntervals.length) return;
-  const t = video.currentTime;
-  for (const [s, e] of _previewIntervals) {
-    if (t >= s && t < e) return;  // inside a kept interval
-  }
-  const next = _previewIntervals.find(([s]) => s > t);
-  if (next) {
-    video.currentTime = next[0];
-  } else {
-    video.currentTime = _previewIntervals[0][0];
-    if (!video.paused) video.pause();
-  }
-}
-
-video.addEventListener('timeupdate', _enforcePreview);
-video.addEventListener('seeking', _enforcePreview);
-
-function setPreviewMode(on) {
-  _previewMode = on;
-  const btn = document.getElementById('previewCut');
-  if (on) {
-    _previewIntervals = _currentIntervals();
-    if (!_previewIntervals.length) {
-      alert('残る区間がありません。閾値を下げてください。'); _previewMode = false; return;
-    }
-    btn.textContent = '■ 通常再生に戻す';
-    btn.style.background = '#d35400'; btn.style.color = 'white';
-    const t = video.currentTime;
-    if (!_previewIntervals.some(([s,e]) => t >= s && t < e)) {
-      video.currentTime = _previewIntervals[0][0];
-    }
-    video.play().catch(()=>{});
-  } else {
-    btn.textContent = '▶ ブラウザでプレビュー再生';
-    btn.style.background = ''; btn.style.color = '';
-  }
-}
-
-document.getElementById('previewCut').addEventListener('click', () => setPreviewMode(!_previewMode));
-document.getElementById('cutThresh').addEventListener('input', () => {
-  updateCutPreview();
-  if (_previewMode) _previewIntervals = _currentIntervals();
-});
-document.getElementById('cutMinKeep').addEventListener('input', () => {
-  updateCutPreview();
-  if (_previewMode) _previewIntervals = _currentIntervals();
-});
-document.getElementById('copyFfmpeg').addEventListener('click', async () => {
-  const text = document.getElementById('ffmpegCmd').textContent;
-  try { await navigator.clipboard.writeText(text); alert('コピーしました'); }
-  catch (e) { alert('コピー失敗: ' + e.message); }
-});
-document.getElementById('downloadFfmpeg').addEventListener('click', () => {
-  const text = '#!/bin/bash\nset -e\n' + document.getElementById('ffmpegCmd').textContent;
-  const blob = new Blob([text], { type: 'text/x-sh' });
-  const a = document.createElement('a');
-  a.href = URL.createObjectURL(blob);
-  a.download = 'cut_boring.sh';
-  a.click();
-  setTimeout(() => URL.revokeObjectURL(a.href), 1000);
-});
-
-function renderFilmstrip() {
-  const strip = document.getElementById('strip');
-  const wrap = document.getElementById('stripWrap');
-  strip.innerHTML = '';
-  if (!data || !data.thumbs || data.thumbs.length === 0) { wrap.style.display = 'none'; return; }
-  wrap.style.display = '';
-  const exc = (data.axes && data.axes.excitement) || [];
-  const lo = Math.min(...exc), hi = Math.max(...exc);
-  const span = Math.max(1e-9, hi - lo);
-  const brains = data.brain_urls || [];
-  data.thumbs.forEach((th, i) => {
-    const cell = document.createElement('div');
-    cell.className = 'cell'; cell.dataset.idx = i; cell.dataset.t = th.t;
-    const v = (data.axes && data.axes.valence    && data.axes.valence[i]) || 0;
-    const cog = (data.axes && data.axes.cognitive_load && data.axes.cognitive_load[i]) || 0;
-    const nov = (data.axes && data.axes.novelty   && data.axes.novelty[i]) || 0;
-    cell.title = `t=${th.t.toFixed(1)}s  exc=${exc[i].toFixed(2)}  val=${v.toFixed(2)}  cog=${cog.toFixed(2)}  nov=${nov.toFixed(2)}`;
-    cell.onclick = () => { video.currentTime = th.t; video.play().catch(()=>{}); };
-
-    const frame = new Image();
-    frame.src = th.url; frame.loading = 'lazy'; frame.className = 'frame';
-    cell.appendChild(frame);
-
-    const lbl = document.createElement('span'); lbl.className = 'label';
-    lbl.textContent = `${th.t.toFixed(0)}s ${exc[i] >= 0 ? '+' : ''}${exc[i].toFixed(2)}`;
-    cell.appendChild(lbl);
-
-    if (brains[i]) {
-      const brain = new Image();
-      brain.src = brains[i]; brain.loading = 'lazy'; brain.className = 'brain';
-      cell.appendChild(brain);
-    }
-
-    const bar = document.createElement('span'); bar.className = 'scorebar';
-    const norm = (exc[i] - lo) / span;
-    bar.style.background = `hsl(${(1-norm)*210}, 75%, 50%)`;
-    cell.appendChild(bar);
-
-    strip.appendChild(cell);
-  });
-}
-
-function updateFilmstripCursor(activeIdx) {
-  const cells = document.getElementById('strip').children;
-  for (let k = 0; k < cells.length; k++) {
-    cells[k].classList.toggle('active', k === activeIdx);
-  }
-  if (cells[activeIdx]) {
-    cells[activeIdx].scrollIntoView({ block: 'nearest', inline: 'center', behavior: 'smooth' });
-  }
-}
-
-const cursorPlugin = {
-  id: 'cursor',
-  afterDraw(c) {
-    if (!data) return;
-    const x = c.scales.x.getPixelForValue(video.currentTime);
-    const { top, bottom } = c.chartArea;
-    c.ctx.save();
-    c.ctx.strokeStyle = 'rgba(0,0,0,0.55)'; c.ctx.lineWidth = 1;
-    c.ctx.beginPath(); c.ctx.moveTo(x, top); c.ctx.lineTo(x, bottom); c.ctx.stroke();
-    c.ctx.restore();
-  }
-};
-
-let _lastIdx = -1;
-// === WebGL brain viewer (Three.js) =================================================
-let _brainModule = null;
-async function loadBrainModule() {
-  if (_brainModule) return _brainModule;
-  const THREE = await import('three');
-  const { OrbitControls } = await import('three/addons/controls/OrbitControls.js');
-  _brainModule = { THREE, OrbitControls };
-  return _brainModule;
-}
-const FIRE_LUT = (() => {
-  const a = new Uint8Array(256 * 3);
-  for (let i = 0; i < 256; i++) {
-    const t = i / 255;
-    let r, g, b;
-    if (t < 0.33) { r = t/0.33; g = 0; b = 0; }
-    else if (t < 0.66) { r = 1; g = (t-0.33)/0.33; b = 0; }
-    else { r = 1; g = 1; b = (t-0.66)/0.34; }
-    a[i*3]   = Math.min(255, Math.round(r*255));
-    a[i*3+1] = Math.min(255, Math.round(g*255));
-    a[i*3+2] = Math.min(255, Math.round(b*255));
-  }
-  return a;
-})();
-function halfToFloat(h) {
-  const s = (h & 0x8000) >> 15;
-  const e = (h & 0x7C00) >> 10;
-  const f = h & 0x03FF;
-  if (e === 0) return (s ? -1 : 1) * Math.pow(2, -14) * (f / 1024);
-  if (e === 31) return f ? NaN : (s ? -Infinity : Infinity);
-  return (s ? -1 : 1) * Math.pow(2, e - 15) * (1 + f / 1024);
-}
-async function fetchMesh(url) {
-  const buf = await (await fetch(url)).arrayBuffer();
-  const dv = new DataView(buf);
-  let o = 0;
-  const nVL = dv.getUint32(o, true); o += 4;
-  const nFL = dv.getUint32(o, true); o += 4;
-  const nVR = dv.getUint32(o, true); o += 4;
-  const nFR = dv.getUint32(o, true); o += 4;
-  const vL = new Float32Array(buf, o, nVL*3); o += nVL*3*4;
-  const fL = new Uint32Array (buf, o, nFL*3); o += nFL*3*4;
-  const sL = new Float32Array(buf, o, nVL);   o += nVL*4;
-  const vR = new Float32Array(buf, o, nVR*3); o += nVR*3*4;
-  const fR = new Uint32Array (buf, o, nFR*3); o += nFR*3*4;
-  const sR = new Float32Array(buf, o, nVR);   o += nVR*4;
-  return { vL, fL, sL, vR, fR, sR, nVL, nFL, nVR, nFR };
-}
-async function fetchPreds(url, shape) {
-  const buf = await (await fetch(url)).arrayBuffer();
-  const u16 = new Uint16Array(buf);
-  const out = new Float32Array(u16.length);
-  for (let i = 0; i < u16.length; i++) out[i] = halfToFloat(u16[i]);
-  return out;  // shape: [T*V] flat
-}
-const brainState = {
-  inited: false, scene: null, cam: null, renderer: null, controls: null,
-  hemis: [],          // [{mesh, colors:Float32Array, sulc, nV}]
-  preds: null,        // Float32Array length T*V
-  T: 0, V: 0,
-  threshold: 0.6,
-  lastIdx: -1, lastThresh: -1,
-};
-async function initBrainViewer(meshUrl) {
-  const { THREE, OrbitControls } = await loadBrainModule();
-  const canvas = document.getElementById('brainCanvas');
-  const mesh = await fetchMesh(meshUrl);
-  brainState.scene = new THREE.Scene();
-  brainState.scene.background = new THREE.Color(0x0a0e16);
-  const w = canvas.clientWidth || 800, h = canvas.clientHeight || 360;
-  brainState.cam = new THREE.PerspectiveCamera(35, w/h, 1, 5000);
-  brainState.renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
-  brainState.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
-  brainState.renderer.setSize(w, h, false);
-  brainState.controls = new OrbitControls(brainState.cam, canvas);
-  brainState.controls.enableDamping = true; brainState.controls.dampingFactor = 0.1;
-  brainState.scene.add(new THREE.AmbientLight(0xffffff, 0.55));
-  const dl = new THREE.DirectionalLight(0xffffff, 0.85); dl.position.set(60, 200, 200); brainState.scene.add(dl);
-
-  function buildHemi(verts, faces, sulc, nV) {
-    const geo = new THREE.BufferGeometry();
-    geo.setAttribute('position', new THREE.BufferAttribute(verts, 3));
-    geo.setIndex(new THREE.BufferAttribute(faces, 1));
-    geo.computeVertexNormals();
-    const colors = new Float32Array(nV * 3);
-    let smin = Infinity, smax = -Infinity;
-    for (let i = 0; i < nV; i++) { if (sulc[i] < smin) smin = sulc[i]; if (sulc[i] > smax) smax = sulc[i]; }
-    const span = Math.max(1e-9, smax - smin);
-    for (let i = 0; i < nV; i++) {
-      const t = (sulc[i] - smin) / span;
-      const g = 0.30 + (1 - t) * 0.45;
-      colors[i*3] = g; colors[i*3+1] = g; colors[i*3+2] = g;
-    }
-    geo.setAttribute('color', new THREE.BufferAttribute(colors, 3));
-    const mat = new THREE.MeshStandardMaterial({
-      vertexColors: true, metalness: 0.0, roughness: 0.85, side: THREE.DoubleSide,
-    });
-    const m = new THREE.Mesh(geo, mat);
-    brainState.scene.add(m);
-    return { mesh: m, colors, sulc, smin, span, nV };
-  }
-  brainState.hemis = [
-    buildHemi(mesh.vL, mesh.fL, mesh.sL, mesh.nVL),
-    buildHemi(mesh.vR, mesh.fR, mesh.sR, mesh.nVR),
-  ];
-
-  // frame the camera
-  const box = new (await loadBrainModule()).THREE.Box3();
-  for (const h of brainState.hemis) box.expandByObject(h.mesh);
-  const center = box.getCenter(new THREE.Vector3());
-  const size = box.getSize(new THREE.Vector3()).length();
-  brainState.controls.target.copy(center);
-  brainState.cam.position.set(center.x, center.y + size*0.05, center.z + size*1.05);
-  brainState.cam.lookAt(center);
-
-  document.getElementById('brainMeta').textContent =
-    `mesh L ${mesh.nVL}v / ${mesh.nFL}f, R ${mesh.nVR}v / ${mesh.nFR}f`;
-
-  new ResizeObserver(() => {
-    const w = canvas.clientWidth, h = canvas.clientHeight;
-    brainState.renderer.setSize(w, h, false);
-    brainState.cam.aspect = w / h; brainState.cam.updateProjectionMatrix();
-  }).observe(canvas);
-
-  brainState.inited = true;
-  (function loop() {
-    if (!brainState.inited) return;
-    brainState.controls.update();
-    brainState.renderer.render(brainState.scene, brainState.cam);
-    requestAnimationFrame(loop);
-  })();
-}
-function applyBrainColors(idx) {
-  if (!brainState.inited || !brainState.preds) return;
-  const V = brainState.V;
-  const T = brainState.T;
-  if (idx < 0) idx = 0; else if (idx >= T) idx = T - 1;
-  const off = idx * V;
-  let cursor = 0;
-  for (const h of brainState.hemis) {
-    const nV = h.nV;
-    for (let i = 0; i < nV; i++) {
-      const a = brainState.preds[off + cursor + i];      // already in [0, 1]
-      if (a < brainState.threshold) {
-        const t = (h.sulc[i] - h.smin) / h.span;
-        const g = 0.30 + (1 - t) * 0.45;
-        h.colors[i*3] = g; h.colors[i*3+1] = g; h.colors[i*3+2] = g;
-      } else {
-        const lutT = (a - brainState.threshold) / Math.max(1e-9, 1 - brainState.threshold);
-        const li = Math.min(255, Math.max(0, Math.floor(lutT * 255)));
-        h.colors[i*3]   = FIRE_LUT[li*3]   / 255;
-        h.colors[i*3+1] = FIRE_LUT[li*3+1] / 255;
-        h.colors[i*3+2] = FIRE_LUT[li*3+2] / 255;
-      }
-    }
-    h.mesh.geometry.attributes.color.needsUpdate = true;
-    cursor += nV;
-  }
-}
-async function loadBrainForJob(result) {
-  if (!result.preds_url || !result.mesh_url) return;
-  document.getElementById('brainWrap').style.display = '';
-  if (!brainState.inited) await initBrainViewer(result.mesh_url);
-  if (data !== result) return;
-  const preds = await fetchPreds(result.preds_url, result.preds_shape);
-  if (data !== result) return;
-  brainState.preds = preds;
-  [brainState.T, brainState.V] = result.preds_shape;
-  brainState.lastIdx = -1;
-  brainState.lastThresh = -1;
-  applyBrainColors(0);
-}
-
-document.getElementById('brainThresh').addEventListener('input', (e) => {
-  brainState.threshold = parseFloat(e.target.value);
-  document.getElementById('brainThreshVal').textContent = brainState.threshold.toFixed(2);
-  brainState.lastThresh = -1;  // force redraw
-});
-
-function tick() {
-  if (chart && data) {
-    chart.draw();
-    const t = video.currentTime;
-    let i = 0;
-    for (let k = 0; k < data.times.length; k++) {
-      if (data.times[k] <= t) i = k; else break;
-    }
-    AXIS_KEYS.forEach(k => {
-      const arr = data.axes && data.axes[k];
-      if (arr && arr[i] != null && scoreEls[k]) scoreEls[k].textContent = arr[i].toFixed(2);
-    });
-    updateTimelineCursor();
-    if (i !== _lastIdx) { updateFilmstripCursor(i); _lastIdx = i; }
-    if (brainState.inited && brainState.preds && (i !== brainState.lastIdx || brainState.lastThresh !== brainState.threshold)) {
-      applyBrainColors(i); brainState.lastIdx = i; brainState.lastThresh = brainState.threshold;
-    }
-  }
-  requestAnimationFrame(tick);
-}
-requestAnimationFrame(tick);
-</script>
-</body>
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="color-scheme" content="dark" />
+    <meta
+      name="description"
+      content="映像と音量や予測値を見比べて、残す場面を選びます。ブラウザだけで試せる18秒のサンプルつき。"
+    />
+    <title>Auto Excitement · 動画の区間編集</title>
+    <link rel="icon" href="data:," />
+    <link rel="stylesheet" href="viewer.css" />
+    <script defer src="cuts.js"></script>
+    <script defer src="scene.js"></script>
+    <script defer src="source.js"></script>
+    <script defer src="timeline.js"></script>
+    <script defer src="surface.js"></script>
+    <script defer src="viewer.js"></script>
+  </head>
+  <body>
+    <svg class="symbols" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+      <symbol id="i-play" viewBox="0 0 24 24">
+        <path
+          fill="currentColor"
+          stroke="none"
+          d="M6 4.7a1.2 1.2 0 0 1 1.8-1l12.1 7.2a1.23 1.23 0 0 1 0 2.2L7.8 20.3a1.2 1.2 0 0 1-1.8-1z"
+        />
+      </symbol>
+      <symbol id="i-pause" viewBox="0 0 24 24"><path stroke-width="4" d="M8 5v14m8-14v14" /></symbol>
+      <symbol id="i-file" viewBox="0 0 24 24"><path d="M3 19V5h7l2 3h9v11H3Z M12 11v5m-2.5-2.5h5" /></symbol>
+      <symbol id="i-help" viewBox="0 0 24 24">
+        <circle cx="12" cy="12" r="9" />
+        <path d="M9.3 9a2.8 2.8 0 1 1 4 2.5c-.9.5-1.3.8-1.3 2m0 3h.01" />
+      </symbol>
+      <symbol id="i-save" viewBox="0 0 24 24"><path d="M12 3v12m-5-5 5 5 5-5M4 15v5h16v-5" /></symbol>
+      <symbol id="i-audio" viewBox="0 0 24 24">
+        <path d="M3 9h3l5-4v14l-5-4H3zM15 9q3 3 0 6m3-9q6 6 0 12" />
+      </symbol>
+      <symbol id="i-mute" viewBox="0 0 24 24"><path d="M3 9h3l5-4v14l-5-4H3zM16 10l5 5m-5 0 5-5" /></symbol>
+      <symbol id="i-full" viewBox="0 0 24 24"><path d="M3 9V4h5m8 0h5v5m0 6v5h-5m-8 0H3v-5" /></symbol>
+      <symbol id="i-undo" viewBox="0 0 24 24"><path d="M3 10a9 9 0 1 1 2 8M3 4v6h6" /></symbol>
+      <symbol id="i-close" viewBox="0 0 24 24"><path d="m5 5 14 14M5 19 19 5" /></symbol>
+    </svg>
+    <header>
+      <div class="wrap hrow">
+        <h1>
+          <svg viewBox="0 0 40 32" aria-hidden="true" class="brand">
+            <path d="M2 14v4m7-10v16M16 3v26m7-18v10m7-15v20m7-12v4" /></svg
+          >Auto Excitement
+        </h1>
+        <nav aria-label="メイン">
+          <button class="plain" id="guide" aria-label="使い方">
+            <svg aria-hidden="true"><use href="#i-help" /></svg><span>使い方</span>
+          </button>
+          <button id="openFile" class="primary">
+            <svg aria-hidden="true"><use href="#i-file" /></svg>動画を選ぶ
+          </button>
+        </nav>
+      </div>
+    </header>
+    <main class="wrap">
+      <noscript>この編集画面では JavaScript を有効にしてください。</noscript>
+      <div class="title">
+        <h2 id="title">海辺を走る列車</h2>
+        <span id="mode">サンプル · スコアは架空です</span>
+        <button id="sample" class="link" hidden>見本に戻る</button>
+      </div>
+      <p id="problem" role="alert" hidden></p>
+      <div class="workspace" id="results">
+        <div class="monitor" id="monitor">
+          <video
+            id="video"
+            playsinline
+            preload="auto"
+            poster="scene.jpg"
+            aria-label="海辺を走る列車。音声は走行音と汽笛です。"
+            controls
+          ></video>
+          <div class="transport" hidden>
+            <button id="play" class="icon" aria-label="再生">
+              <svg aria-hidden="true"><use href="#i-play" /></svg>
+            </button>
+            <span class="clock"
+              ><span id="current">00:00.0</span
+              ><span class="total"> / <span id="duration">00:18.0</span></span></span
+            >
+            <input type="range" id="seek" aria-label="再生位置" min="0" max="18" step="0.01" value="0" />
+            <button id="mute" class="icon" aria-label="ミュート">
+              <svg aria-hidden="true"><use href="#i-audio" /></svg>
+            </button>
+            <button id="fullscreen" class="icon" aria-label="全画面">
+              <svg aria-hidden="true"><use href="#i-full" /></svg>
+            </button>
+          </div>
+        </div>
+        <section class="editor" aria-labelledby="editTitle">
+          <div class="hrow">
+            <h2 id="editTitle">残す区間</h2>
+            <button id="reset" class="plain">
+              <svg aria-hidden="true"><use href="#i-undo" /></svg>リセット
+            </button>
+          </div>
+          <div class="summary" id="summary">
+            <p><strong id="kept">—</strong> 秒 <span id="length"></span></p>
+            <span id="count"></span>
+          </div>
+          <div class="selection" id="selection" aria-hidden="true"></div>
+          <div class="adjust">
+            <div class="hrow">
+              <label for="cutThresh" id="thresholdLabel">Excitement の下限</label>
+              <output for="cutThresh" id="threshold"></output>
+            </div>
+            <input type="range" id="cutThresh" min="-2" max="2" step="0.05" value="0" />
+            <div class="ticks" aria-hidden="true" id="scale"></div>
+          </div>
+          <div class="adjust">
+            <div class="hrow">
+              <label for="cutMinKeep">最短の長さ</label>
+              <output for="cutMinKeep" id="minimum"></output>
+            </div>
+            <input type="range" id="cutMinKeep" min="0" max="10" step="0.25" value="1" />
+            <div class="ticks" aria-hidden="true" id="seconds"></div>
+          </div>
+          <p id="empty" role="status" hidden></p>
+          <div class="actions">
+            <button id="previewCut" class="primary" disabled>
+              <svg aria-hidden="true"><use href="#i-play" /></svg><span>残す区間を再生</span>
+            </button>
+            <button id="export" disabled>
+              <svg aria-hidden="true"><use href="#i-save" /></svg>書き出す
+            </button>
+          </div>
+        </section>
+      </div>
+      <section class="timeline" aria-label="タイムライン">
+        <div class="hrow timeline-title">
+          <h2>タイムライン</h2>
+          <div class="select" id="view">
+            <label for="chart" class="sr">表示するデータ</label>
+            <select id="chart">
+              <option value="axes">4つの指標</option>
+              <option value="networks">脳ネットワーク</option>
+              <option value="pca">主成分</option>
+            </select>
+          </div>
+        </div>
+        <div id="legend" aria-label="再生位置の数値"></div>
+        <div id="plot">
+          <canvas id="graph" aria-hidden="true"></canvas>
+          <div id="cursor" aria-hidden="true"></div>
+          <input
+            type="range"
+            id="playhead"
+            aria-label="グラフから再生位置を選ぶ"
+            min="0"
+            max="18"
+            value="0"
+            step="0.05"
+          />
+        </div>
+        <div class="key">
+          <span class="swatch">残す区間</span><span id="lineKey">下限</span
+          ><span class="position">再生位置</span>
+          <span id="signal">下の波形は音量です。</span>
+        </div>
+      </section>
+      <section class="notes" id="notes" aria-labelledby="sceneTitle">
+        <h2 id="sceneTitle">場面から探す</h2>
+        <div id="frames"></div>
+        <div id="words"></div>
+      </section>
+      <section class="notes" id="brain" hidden aria-labelledby="surfaceTitle">
+        <div class="hrow">
+          <h2 id="surfaceTitle">脳表面の予測値</h2>
+          <button id="loadSurface">3Dで見る</button>
+        </div>
+        <p id="brainState" role="status">表示すると予測データを読み込みます。WebGL 2 が必要です。</p>
+        <div id="surface" hidden>
+          <canvas
+            id="mesh"
+            aria-label="左右の脳表面に重ねたモデルの予測値。暖色ほど高い値を表します。"
+          ></canvas>
+          <div class="orbit">
+            <button id="left" aria-label="左に回す">←</button
+            ><button id="right" aria-label="右に回す">→</button>
+            <button id="up" aria-label="上に回す">↑</button><button id="down" aria-label="下に回す">↓</button>
+            <button id="closer" aria-label="拡大">＋</button><button id="farther" aria-label="縮小">−</button>
+            <button id="origin">正面</button>
+            <label for="limit">表示の下限</label
+            ><input id="limit" type="range" min="0" max="1" step="0.02" value="0.6" /><output
+              id="cutoff"
+              for="limit"
+              >0.60</output
+            >
+          </div>
+        </div>
+      </section>
+      <details class="notes" id="keptList">
+        <summary>残す区間の一覧</summary>
+        <div id="ranges"></div>
+      </details>
+    </main>
+    <dialog id="importDialog" aria-labelledby="uploadTitle">
+      <div class="hrow">
+        <h2 id="uploadTitle">動画を選ぶ</h2>
+        <button class="icon close" aria-label="閉じる">
+          <svg aria-hidden="true"><use href="#i-close" /></svg>
+        </button>
+      </div>
+      <label class="drop" id="drop">
+        <input id="file" type="file" accept=".mp4,.mov,.m4v,.webm,.mkv,.avi,.mpg,.mpeg,.3gp,.ts" />
+        <svg aria-hidden="true"><use href="#i-file" /></svg>
+        <b id="filename">ファイルを選択、またはここにドロップ</b>
+        <span id="filesize">映像と音声を含む動画を選んでください。</span>
+      </label>
+      <fieldset>
+        <legend>区間の選び方</legend>
+        <label><input type="radio" id="local" name="method" checked />音量で選ぶ<span>端末内</span></label>
+        <p>ファイルは送信しません。ブラウザで再生できる3分・120 MBまでの動画が対象です。</p>
+        <label><input type="radio" id="server" name="method" />TRIBEv2 で予測する<span>サーバー</span></label>
+        <p id="serverHint">
+          撮影情報を含む元の動画がこのサーバーに送信されます。処理後、アクセスがなくなると約1時間で動画と結果を削除します。モデルのキャッシュは残る場合があります。送信後に画面を閉じても処理は続きます。
+        </p>
+      </fieldset>
+      <div id="languages" hidden>
+        <label for="language">話している言語</label>
+        <select id="language">
+          <option value="english">English</option>
+          <option value="japanese_translate">日本語を英訳して予測</option>
+          <option value="japanese">日本語（翻訳なし）</option>
+          <option value="french">Français</option>
+          <option value="spanish">Español</option>
+          <option value="dutch">Nederlands</option>
+          <option value="chinese">中文</option>
+        </select>
+        <p>英語以外では言語に関する予測の精度が下がることがあります。</p>
+      </div>
+      <progress id="progress" max="100" hidden aria-label="現在の処理の進み具合"></progress>
+      <p id="status" role="status"></p>
+      <button class="primary" id="run">端末内で開く</button>
+    </dialog>
+    <dialog id="exportDialog" aria-labelledby="saveTitle">
+      <div class="hrow">
+        <h2 id="saveTitle">選んだ区間を書き出す</h2>
+        <button class="icon close" aria-label="閉じる">
+          <svg aria-hidden="true"><use href="#i-close" /></svg>
+        </button>
+      </div>
+      <p id="description"></p>
+      <p>開始時刻と終了時刻を秒単位で保存します。動画の内容やファイル名は含みません。</p>
+      <button id="downloadJson" class="primary">区間を保存（JSON）</button>
+      <h3>動画を作るには</h3>
+      <p id="sourceNote"></p>
+      <a id="exampleDownload" href="scene.mp4" download="input.mp4">見本の動画を保存（MP4）</a>
+      <p>
+        同じフォルダで次のコマンドを実行します。出力先は
+        <code>output_kept.mp4</code> です。同名のファイルがあると停止します。
+      </p>
+      <pre tabindex="0" id="ffmpegCmd"></pre>
+      <div class="actions">
+        <button id="copyFfmpeg">コマンドをコピー</button><button id="downloadFfmpeg">.sh を保存</button>
+      </div>
+      <p id="copyStatus" role="status"></p>
+    </dialog>
+    <dialog id="guideDialog" aria-labelledby="helpTitle">
+      <div class="hrow">
+        <h2 id="helpTitle">使い方</h2>
+        <button class="icon close" aria-label="閉じる">
+          <svg aria-hidden="true"><use href="#i-close" /></svg>
+        </button>
+      </div>
+      <ol>
+        <li>
+          映像を見ながらグラフを押すと、その場面に移動します。スペースキーで再生と停止、左右の矢印キーで1秒ずつ移動できます。
+        </li>
+        <li>
+          下限を動かすと、その値以上の時間が緑で表示されます。短い場面を除くには「最短の長さ」を長くします。
+        </li>
+        <li>
+          「残す区間を再生」でつながりを確認できます。「書き出す」から時刻の一覧と FFmpeg
+          コマンドを保存できます。
+        </li>
+      </ol>
+      <h3>音量で選ぶ</h3>
+      <p>
+        0.25秒ごとの音の強さ（RMS）を dBFS で表します。0
+        に近いほど大きな音です。波形の高さは動画内の最大振幅を基準にしています。
+      </p>
+      <h3>4つの指標の読み方</h3>
+      <p>
+        見本映像のスコアは架空です。TRIBEv2
+        の指標は同じ動画の中で予測値がどう変わったかを示します。視聴者の気持ちや映像の優劣は判断できません。
+      </p>
+      <p>z は平均を引き、標準偏差で割った値です。変化がほぼない系列は 0 とします。</p>
+      <dl>
+        <dt>Excitement</dt>
+        <dd>
+          視覚、体性感覚運動、背側注意、腹側注意の平均を標準化し、デフォルトモードの z 値を引いて 2
+          で割ります。残す区間をこの値で選びます。
+        </dd>
+        <dt>Valence</dt>
+        <dd>辺縁系の z 値です。</dd>
+        <dt>Cognitive Load</dt>
+        <dd>前頭頭頂系と背側注意系の平均を標準化した値です。</dd>
+        <dt>Novelty</dt>
+        <dd>腹側注意系から7系統の平均を引いて標準化した値です。</dd>
+        <dt>脳ネットワークと主成分</dt>
+        <dd>
+          7系統ごとの平均や、脳表面の予測値の変化を説明する上位3成分を比較できます。主成分の横の割合は寄与率です。
+        </dd>
+      </dl>
+    </dialog>
+  </body>
 </html>
