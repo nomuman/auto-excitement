@@ -18,17 +18,20 @@ import threading
 import time
 import uuid
 from pathlib import Path
-from contextlib import asynccontextmanager
+from contextlib import asynccontextmanager, suppress
+from tempfile import TemporaryDirectory
 from typing import Any
 
 import numpy as np
-from fastapi import FastAPI, UploadFile, File, Form, HTTPException
-from fastapi.responses import HTMLResponse, StreamingResponse
-from fastapi.staticfiles import StaticFiles
+from fastapi import Depends, FastAPI, UploadFile, File, Form, HTTPException
+from fastapi.responses import FileResponse, HTMLResponse, StreamingResponse
+from fastapi.concurrency import run_in_threadpool
 
 ROOT = Path(__file__).parent
 CACHE = ROOT / "cache"
 STATIC = ROOT / "static"
+RETENTION_SECONDS = 60 * 60
+VIDEO_TYPES = {".mp4", ".mov", ".m4v", ".webm", ".mkv", ".avi", ".mpg", ".mpeg", ".3gp", ".ts"}
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
 log = logging.getLogger("tribev2-viewer")
@@ -38,7 +41,12 @@ jobs: dict[str, "JobState"] = {}
 
 
 class JobState:
-    def __init__(self) -> None:
+    def __init__(self, suffix: str) -> None:
+        self.temp = TemporaryDirectory(prefix="tribe-viewer-")
+        self.folder = Path(self.temp.name)
+        self.video = self.folder / ("input" + suffix)
+        self.last_access = time.monotonic()
+        self.readers = 0
         self.q: queue.Queue = queue.Queue()
         self.done = False
         self.error: str | None = None
@@ -46,9 +54,11 @@ class JobState:
 
 
 class StderrTee:
-    """Mirror stderr to the original fd while parsing tqdm bars and INFO lines into a queue."""
+    """Mirror stderr locally and forward only progress percentages."""
     BAR = re.compile(r"^\s*([^:|]+?):\s+(\d+)%\|")
-    INFO = re.compile(r"(INFO|WARNING|ERROR)[\s\-:]+(.+)$")
+
+    PHASES = ("Extract audio", "Extracting words", "Add context", "Computing word embeddings",
+              "Loading weights", "Encoding video", "Building dataloader", "Reducing")
 
     def __init__(self, q: queue.Queue, mirror) -> None:
         self.q = q
@@ -70,16 +80,14 @@ class StderrTee:
                 continue
             m = self.BAR.match(line)
             if m:
-                phase = m.group(1).strip()[:60]
+                label = m.group(1).lower()
+                phase = next((name for name in self.PHASES if name.lower() in label), "Predicting")
                 pct = int(m.group(2))
                 key = (phase, pct)
                 if key != self._last:
                     self._last = key
                     self.q.put({"type": "progress", "phase": phase, "percent": pct})
                 continue
-            m = self.INFO.search(line)
-            if m and ("Loading" in line or "Predict" in line or "Preparing" in line):
-                self.q.put({"type": "log", "message": m.group(2).strip()[:200]})
         return len(s)
 
     def flush(self) -> None:
@@ -102,6 +110,7 @@ def _normalize_video(video_path: Path) -> Path:
         "-i", str(video_path),
         "-c:v", "libx264", "-preset", "fast", "-crf", "23",
         "-c:a", "aac", "-b:a", "128k",
+        "-map_metadata", "-1", "-map_chapters", "-1",
         "-movflags", "+faststart",
         "-vf", "format=yuv420p",
         str(out),
@@ -187,9 +196,9 @@ def _dump_fsaverage5_mesh() -> str:
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     log.info("Loading atlas ...")
-    atlas = np.load(CACHE / "atlas_yeo7_fsaverage5.npz", allow_pickle=True)
-    state["labels"] = atlas["labels"].astype(np.int64)
-    state["network_names"] = list(atlas["network_names"])
+    with np.load(CACHE / "atlas_yeo7_fsaverage5.npz", allow_pickle=False) as atlas:
+        state["labels"] = atlas["labels"].astype(np.int64)
+        state["network_names"] = list(atlas["network_names"])
     log.info("Loading TribeModel ...")
     import matplotlib
     matplotlib.use("Agg")
@@ -201,14 +210,71 @@ async def lifespan(app: FastAPI):
     state["model"] = TribeModel.from_pretrained("facebook/tribev2", cache_folder=CACHE)
     state["lock"] = threading.Lock()
     log.info(f"Ready. ffmpeg={state['ffmpeg']}, mesh={state['mesh_url']}")
-    yield
+    cleaner = asyncio.create_task(expire_jobs())
+    try:
+        yield
+    finally:
+        cleaner.cancel()
+        with suppress(asyncio.CancelledError):
+            await cleaner
+        remove_expired(float("inf"))
+
+
+def remove_expired(now: float) -> None:
+    for job_id, job in list(jobs.items()):
+        if job.done and not job.readers and now - job.last_access >= RETENTION_SECONDS:
+            job.temp.cleanup()
+            del jobs[job_id]
+
+
+async def expire_jobs():
+    while True:
+        await asyncio.sleep(60)
+        try:
+            remove_expired(time.monotonic())
+        except OSError:
+            log.exception("Could not remove expired video files")
+
+
+async def access(job_id: str):
+    job = jobs.get(job_id)
+    if not job:
+        raise HTTPException(404, "unknown or expired job")
+    job.readers += 1
+    try:
+        yield job
+    finally:
+        job.last_access = time.monotonic()
+        job.readers -= 1
+
+
+def job_file(path: Path):
+    if not path.is_file():
+        raise HTTPException(404, "file not available")
+    return FileResponse(path, headers={"Cache-Control": "no-store", "X-Content-Type-Options": "nosniff"})
 
 
 app = FastAPI(lifespan=lifespan, title="TRIBEv2 viewer")
-STATIC.mkdir(exist_ok=True)
-(STATIC / "videos").mkdir(exist_ok=True)
-app.mount("/static", StaticFiles(directory=STATIC), name="static")
 
+
+@app.get("/static/mesh/fsaverage5.bin")
+async def mesh():
+    return FileResponse(STATIC / "mesh/fsaverage5.bin")
+
+
+@app.get("/jobs/{job_id}/video")
+async def video_file(job: JobState = Depends(access)):
+    return job_file(job.video)
+
+
+@app.get("/jobs/{job_id}/predictions")
+async def predictions(job: JobState = Depends(access)):
+    return job_file(job.folder / "predictions.bin")
+
+
+@app.get("/jobs/{job_id}/thumbs/{frame}.jpg")
+async def thumbnail(frame: int, job: JobState = Depends(access)):
+    return job_file(job.folder / "thumbs" / f"{frame:04d}.jpg")
 
 @app.get("/", response_class=HTMLResponse)
 def index():
@@ -312,13 +378,12 @@ def _save_preds_binary(job_id: str, preds: np.ndarray) -> dict:
     browser only has to apply a threshold cutoff and look up the fire colormap.
     """
     from tribev2.plotting.utils import robust_normalize
-    out_dir = STATIC / "preds"
-    out_dir.mkdir(parents=True, exist_ok=True)
-    out = out_dir / f"{job_id}.bin"
+    out = jobs[job_id].folder / "predictions.bin"
+
     norm = robust_normalize(preds, percentile=99).astype(np.float16)  # in [0, 1]
     norm.tofile(out)
     return {
-        "preds_url": f"/static/preds/{out.name}",
+        "preds_url": f"/jobs/{job_id}/predictions",
         "preds_dtype": "float16",
         "preds_shape": list(preds.shape),
         "preds_normalized": True,
@@ -326,7 +391,7 @@ def _save_preds_binary(job_id: str, preds: np.ndarray) -> dict:
 
 
 def _extract_thumbs(job_id: str, video_path: Path, times: list[float], q: queue.Queue) -> list[dict]:
-    out_dir = STATIC / "thumbs" / job_id
+    out_dir = jobs[job_id].folder / "thumbs"
     out_dir.mkdir(parents=True, exist_ok=True)
     thumbs: list[dict] = []
     n = len(times)
@@ -338,7 +403,7 @@ def _extract_thumbs(job_id: str, video_path: Path, times: list[float], q: queue.
              "-vf", "scale=160:-2", "-y", str(out)],
             check=True,
         )
-        thumbs.append({"t": float(t), "url": f"/static/thumbs/{job_id}/{out.name}"})
+        thumbs.append({"t": float(t), "url": f"/jobs/{job_id}/thumbs/{out.name}"})
         if (i + 1) % max(1, n // 20) == 0 or i == n - 1:
             q.put({"type": "progress", "phase": "Extracting thumbnails",
                    "percent": int(100 * (i + 1) / n)})
@@ -372,9 +437,9 @@ def _run_job(job_id: str, video_path: Path, language: str = "english") -> None:
             job.q.put({"type": "log", "message": f"Words: {len(words)}"})
             preds, segments = state["model"].predict(events=df, verbose=False)
             tee.flush()
-            job.q.put({"type": "log", "message": "Reducing to networks ..."})
+            job.q.put({"type": "progress", "phase": "Reducing", "percent": 0})
             res = _reduce(preds, segments)
-            sys.stderr = old_err  # thumbnail / matplotlib output must not feed the parser
+            sys.stderr = old_err
             res["thumbs"] = _extract_thumbs(job_id, video_path, res["times"], job.q)
             job.q.put({"type": "progress", "phase": "Decoding audio waveform", "percent": 50})
             res["waveform"] = _audio_envelope(video_path)
@@ -387,41 +452,42 @@ def _run_job(job_id: str, video_path: Path, language: str = "english") -> None:
             res["elapsed_sec"] = round(time.time() - started, 2)
             job.result = res
             job.q.put({"type": "done"})
-        except Exception as e:
+        except Exception:
+            sys.stderr = old_err
             log.exception("predict failed")
-            import traceback
-            tb = traceback.format_exc()
-            job.error = f"{type(e).__name__}: {e}\n\n{tb}"
+            job.error = "Processing failed. Check the video format and the local server log."
             job.q.put({"type": "error", "message": job.error})
         finally:
             sys.stderr = old_err
+            job.last_access = time.monotonic()
             job.done = True
 
 
 @app.post("/predict")
 async def predict(video: UploadFile = File(...), language: str = Form("english")):
-    if not video.filename:
-        raise HTTPException(400, "missing filename")
     if language not in SUPPORTED_LANGUAGES:
         raise HTTPException(400, f"language must be one of {SUPPORTED_LANGUAGES}")
-    suffix = Path(video.filename).suffix or ".mp4"
+    suffix = Path(video.filename or "").suffix.lower()
+    if suffix not in VIDEO_TYPES:
+        raise HTTPException(400, "unsupported video extension")
     job_id = uuid.uuid4().hex
-    # Use a fixed filename per user session so neuralset/exca cache hits on re-upload
-    saved = STATIC / "videos" / f"latest_upload{suffix}"
-    with saved.open("wb") as f:
-        shutil.copyfileobj(video.file, f)
-    log.info(f"saved upload -> {saved} ({saved.stat().st_size} bytes), lang={language}")
-    jobs[job_id] = JobState()
-    threading.Thread(target=_run_job, args=(job_id, saved, language), daemon=True).start()
-    return {"job_id": job_id, "video_url": f"/static/videos/{saved.name}", "language": language}
+    job = JobState(suffix)
+    try:
+        with job.video.open("xb") as target:
+            await run_in_threadpool(shutil.copyfileobj, video.file, target)
+        if not job.video.stat().st_size:
+            raise HTTPException(400, "empty video")
+        jobs[job_id] = job
+        threading.Thread(target=_run_job, args=(job_id, job.video, language), daemon=True).start()
+    except BaseException:
+        jobs.pop(job_id, None)
+        job.temp.cleanup()
+        raise
+    return {"job_id": job_id, "video_url": f"/jobs/{job_id}/video", "language": language}
 
 
 @app.get("/events/{job_id}")
-async def events(job_id: str):
-    job = jobs.get(job_id)
-    if not job:
-        raise HTTPException(404, "unknown job")
-
+async def events(job: JobState = Depends(access)):
     async def gen():
         # Tight 50 ms poll: drain everything available, then await briefly. Avoids the
         # per-message run_in_executor round-trip that was bottlenecking delivery during
@@ -463,7 +529,7 @@ async def events(job_id: str):
     return StreamingResponse(
         gen(), media_type="text/event-stream",
         headers={
-            "Cache-Control": "no-cache, no-transform",
+            "Cache-Control": "no-store, no-transform",
             "X-Accel-Buffering": "no",
             "Connection": "keep-alive",
         },
@@ -472,4 +538,4 @@ async def events(job_id: str):
 
 if __name__ == "__main__":
     import uvicorn
-    uvicorn.run("server:app", host="0.0.0.0", port=8000, reload=False)
+    uvicorn.run(app, host="127.0.0.1", port=8000)
