@@ -73,16 +73,17 @@
 </style>
 </head>
 <body>
-<h1>TRIBEv2 — 動画から fMRI 反応を推定</h1>
-<p class="lead">facebook/tribev2 が短い動画（音声+映像+文字起こし）から、fsaverage5 表面 (20484 頂点) の BOLD を予測。Yeo7 ネットワークごとに平均し、時系列を表示します。</p>
+<h1>TRIBEv2 で動画の反応を予測する</h1>
+<p class="lead">映像・音声・文字起こしから予測した脳活動を、7つのネットワークに分けて表示します。グラフはモデルの出力で、視聴者の感情を測った値ではありません。</p>
+<p class="lead">処理が終わった動画と表示データは、最後のアクセスから約1時間後に削除されます。モデルのキャッシュは別に残る場合があります。</p>
 
 <div class="form">
-  <input type="file" id="file" accept="video/*">
+  <input type="file" id="file" aria-label="解析する動画" accept=".mp4,.mov,.m4v,.webm,.mkv,.avi,.mpg,.mpeg,.3gp,.ts">
   <label style="font-size:0.85rem;color:#555;">言語
     <select id="language" style="padding:0.3rem;">
       <option value="english" selected>English</option>
-      <option value="japanese_translate">日本語 → 英訳して推論（推奨）</option>
-      <option value="japanese">日本語（そのまま, 予測精度低）</option>
+      <option value="japanese_translate">日本語 → 英訳して推論</option>
+      <option value="japanese">日本語（翻訳なし）</option>
       <option value="french">Français</option>
       <option value="spanish">Español</option>
       <option value="dutch">Nederlands</option>
@@ -90,7 +91,7 @@
     </select>
   </label>
   <button id="run">予測する</button>
-  <span class="status" id="status">待機中</span>
+  <span class="status" id="status" role="status">待機中</span>
 </div>
 <p style="color:#888;font-size:0.78rem;margin:0 0 0.5rem;">
   ※ TRIBEv2 の脳予測は英語ネイティブ刺激で学習されています。日本語等の非英語で文字起こしは出ますが、言語ネットワークの予測精度は低下します（視覚・聴覚は機能します）。
@@ -99,14 +100,15 @@
 <div class="phase" id="phase"></div>
 <div class="log" id="log"></div>
 
+<div id="results" hidden>
 <div class="panels">
   <div>
     <video id="video" controls playsinline></video>
     <div class="scores">
       <div class="score exc"><small>Excitement<br>感覚×注意の関与</small><b id="excVal">—</b></div>
-      <div class="score val"><small>Valence<br>感情の質 (limbic)</small><b id="valVal">—</b></div>
+      <div class="score val"><small>Valence<br>辺縁系の相対値</small><b id="valVal">—</b></div>
       <div class="score cog"><small>Cognitive Load<br>制御 (FPCN+DAN)</small><b id="cogVal">—</b></div>
-      <div class="score nov"><small>Novelty<br>予測誤差 (salience)</small><b id="novVal">—</b></div>
+      <div class="score nov"><small>Novelty<br>腹側注意系と平均の差</small><b id="novVal">—</b></div>
     </div>
   </div>
   <div>
@@ -175,16 +177,18 @@
   <div class="filmstrip" id="strip"></div>
 </div>
 
+</div>
 <details>
-<summary>軸の定義（経験則プロキシ + 純データ駆動の latent 空間）</summary>
-<p>1次元の「興奮 ↔ 退屈」では脳状態を捉えきれないため、4 つの仮置き軸 + PCA 上位 3 成分を返します。軸の名前は事後解釈です:</p>
+<summary>4つの指標と主成分の読み方</summary>
+<p>同じ動画の中で予測値がどう変わるかを見ます。z は各系列から平均を引き、標準偏差で割る操作です。変動がほぼない場合は 0 とします。</p>
 <ul>
-  <li><b>Excitement</b> = (z(Visual+SomatoMotor+DorsalAttn+VentralAttn) − z(DefaultMode))/2 — 感覚・注意の関与</li>
-  <li><b>Valence</b> = z(Limbic) — 感情価のプロキシ（OFC/vmPFC を含む辺縁系）</li>
-  <li><b>Cognitive Load</b> = z(mean(FrontoParietal, DorsalAttn)) — 制御要求／作業記憶</li>
-  <li><b>Novelty</b> = z(VentralAttn − mean(全 Yeo7)) — Salience が baseline を超える量（≈予測誤差）</li>
-  <li><b>PC1–3</b> — 20484 頂点空間の PCA 上位 3 成分（軸の意味は post-hoc）。PCA の累積寄与は data.pca_var で取得</li>
+  <li><b>Excitement</b>　視覚・体性感覚運動・背側注意・腹側注意の平均を標準化し、標準化したデフォルトモードの値を引いて 2 で割ります。</li>
+  <li><b>Valence</b>　辺縁系の z 値です。正の値だけで快・不快は判定できません。</li>
+  <li><b>Cognitive Load</b>　前頭頭頂系と背側注意系の平均を標準化した値です。</li>
+  <li><b>Novelty</b>　腹側注意系から 7 系統の平均を引き、その差を標準化します。</li>
+  <li><b>PC1〜3</b>　脳表面の予測値の変動を説明する主成分です。各成分の寄与率は結果の pca_var に入ります。</li>
 </ul>
+
 </details>
 
 <script>
@@ -228,49 +232,15 @@ const PHASES = [
   ["Saving predictions", 92, 100],
 ];
 
-// Smoothly drift bar between SSE updates. We track recent updates to estimate
-// the velocity (% per ms) for the active phase and tween toward an extrapolated
-// target so the bar moves continuously instead of jumping every ~1.3 s.
-let _barTarget = 0;             // latest server-reported target (%)
-let _barCurrent = 0;            // visually displayed value (%)
-let _barLastTargetTs = 0;       // when _barTarget was last updated
-let _barVelocity = 0;           // %/ms estimate from last two updates
-let _barCap = 100;              // never extrapolate beyond this within a phase
-
 function setBarFromPhase(phase, pct) {
-  for (const [needle, lo, hi] of PHASES) {
-    if (phase.toLowerCase().includes(needle.toLowerCase())) {
-      const w = lo + (hi - lo) * Math.max(0, Math.min(100, pct)) / 100;
-      const now = performance.now();
-      const dt = now - _barLastTargetTs;
-      if (_barLastTargetTs > 0 && dt > 30 && w > _barTarget) {
-        _barVelocity = (w - _barTarget) / dt;
-      }
-      _barTarget = Math.max(_barTarget, w);
-      _barLastTargetTs = now;
-      _barCap = hi;
-      return;
-    }
-  }
+  const step = PHASES.find(([name]) => name === phase);
+  if (!step) return;
+  const [, start, end] = step;
+  const value = start + (end - start) * Math.max(0, Math.min(100, pct)) / 100;
+  barEl.style.width = Math.max(parseFloat(barEl.style.width), value) + '%';
 }
-
-function _barTick() {
-  const now = performance.now();
-  const dt = now - _barLastTargetTs;
-  // Extrapolate forward at recent velocity, never more than half a step ahead
-  // and never past the current phase ceiling.
-  let predicted = _barTarget + _barVelocity * Math.min(dt, 1500);
-  predicted = Math.min(predicted, _barCap);
-  // Smoothly approach the predicted value (exp smoothing)
-  _barCurrent += (predicted - _barCurrent) * 0.2;
-  if (Math.abs(predicted - _barCurrent) < 0.02) _barCurrent = predicted;
-  barEl.style.width = _barCurrent.toFixed(2) + '%';
-  requestAnimationFrame(_barTick);
-}
-requestAnimationFrame(_barTick);
 
 function resetBar() {
-  _barTarget = 0; _barCurrent = 0; _barLastTargetTs = 0; _barVelocity = 0; _barCap = 100;
   barEl.style.width = '0%';
 }
 
@@ -298,8 +268,18 @@ function uploadWithProgress(url, formData, onProgress) {
 
 runBtn.onclick = async () => {
   const f = fileInput.files[0];
-  if (!f) { statusEl.textContent = 'ファイルを選んでください'; return; }
+  if (!f || f.size === 0) { statusEl.textContent = '空でない動画ファイルを選んでください。'; return; }
   if (evtSource) evtSource.close();
+  document.getElementById('results').hidden = true;
+  document.getElementById('brainWrap').style.display = 'none';
+  setPreviewMode(false);
+  video.pause();
+  video.removeAttribute('src');
+  video.load();
+  data = null;
+  brainState.preds = null;
+  if (chart) chart.destroy();
+  chart = null;
   runBtn.disabled = true;
   logEl.innerHTML = '';
   resetBar();
@@ -358,22 +338,32 @@ runBtn.onclick = async () => {
   };
   evtSource.addEventListener('result', (ev) => {
     data = JSON.parse(ev.data);
-    _barTarget = 100; _barCap = 100;
+    barEl.style.width = '100%';
+    document.getElementById('results').hidden = false;
     phaseEl.textContent = '';
     const dt = ((Date.now()-t0)/1000).toFixed(1);
     statusEl.textContent = `完了 (${dt}s, セグメント ${data.n_segments}, TR ${data.tr.toFixed(2)}s)`;
     drawChart();
     renderFilmstrip();
     renderTimeline();
-    loadBrainForJob();
+    const result = data;
+    loadBrainForJob(result).catch(() => {
+      if (data === result) document.getElementById('brainMeta').textContent = '描画用データを読み込めませんでした。';
+    });
     evtSource.close();
     runBtn.disabled = false;
   });
   evtSource.addEventListener('error', (ev) => {
     if (ev.data) {
-      try { statusEl.textContent = 'エラー: ' + JSON.parse(ev.data).message; } catch {}
+      const message = JSON.parse(ev.data).message;
+      statusEl.textContent = '処理に失敗しました。動画の形式とサーバーログを確認してください。';
+      appendLog(message);
+      evtSource.close();
+      runBtn.disabled = false;
+      return;
     }
     if (evtSource.readyState === EventSource.CLOSED) {
+      statusEl.textContent = '接続が終了しました。動画を選び直してください。';
       runBtn.disabled = false;
     }
   });
@@ -944,22 +934,20 @@ function applyBrainColors(idx) {
     cursor += nV;
   }
 }
-async function loadBrainForJob() {
-  if (!data || !data.preds_url || !data.mesh_url) return;
+async function loadBrainForJob(result) {
+  if (!result.preds_url || !result.mesh_url) return;
   document.getElementById('brainWrap').style.display = '';
-  if (!brainState.inited) {
-    try { await initBrainViewer(data.mesh_url); }
-    catch (e) {
-      document.getElementById('brainMeta').textContent = 'WebGL init 失敗: ' + e.message;
-      console.error(e); return;
-    }
-  }
-  const [T, V] = data.preds_shape;
-  brainState.preds = await fetchPreds(data.preds_url, data.preds_shape);
-  brainState.T = T; brainState.V = V;
-  brainState.lastIdx = -1; brainState.lastThresh = -1;
+  if (!brainState.inited) await initBrainViewer(result.mesh_url);
+  if (data !== result) return;
+  const preds = await fetchPreds(result.preds_url, result.preds_shape);
+  if (data !== result) return;
+  brainState.preds = preds;
+  [brainState.T, brainState.V] = result.preds_shape;
+  brainState.lastIdx = -1;
+  brainState.lastThresh = -1;
   applyBrainColors(0);
 }
+
 document.getElementById('brainThresh').addEventListener('input', (e) => {
   brainState.threshold = parseFloat(e.target.value);
   document.getElementById('brainThreshVal').textContent = brainState.threshold.toFixed(2);
