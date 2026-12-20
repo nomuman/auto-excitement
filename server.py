@@ -31,6 +31,10 @@ ROOT = Path(__file__).parent
 CACHE = ROOT / "cache"
 STATIC = ROOT / "static"
 RETENTION_SECONDS = 60 * 60
+VIEWER_ASSETS = {
+    "viewer.css", "viewer.js", "cuts.js", "surface.js", "timeline.js",
+    "scene.mp4", "scene.jpg", "scene.js", "source.js",
+}
 VIDEO_TYPES = {".mp4", ".mov", ".m4v", ".webm", ".mkv", ".avi", ".mpg", ".mpeg", ".3gp", ".ts"}
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
@@ -144,7 +148,7 @@ def _patch_video_extractor_autocast() -> None:
 
 def _dump_fsaverage5_mesh() -> str:
     """Dump a half-inflated fsaverage5 mesh + sulcal background as a packed binary
-    that the browser fetches once and renders client-side via Three.js.
+    that the browser fetches once and renders client-side using WebGL.
     Layout (little-endian):
         u32 n_verts_L, u32 n_faces_L, u32 n_verts_R, u32 n_faces_R
         f32[n_verts_L,3] verts_L, u32[n_faces_L,3] faces_L, f32[n_verts_L] sulc_L
@@ -173,8 +177,6 @@ def _dump_fsaverage5_mesh() -> str:
     half_l = ((pial_l_v + infl_l_v) * 0.5).astype(np.float32)
     half_r = ((pial_r_v + infl_r_v) * 0.5).astype(np.float32)
     # offset hemispheres horizontally so they don't overlap when rendered together
-    span_l = float(half_l[:, 0].max() - half_l[:, 0].min())
-    span_r = float(half_r[:, 0].max() - half_r[:, 0].min())
     half_l = half_l.copy(); half_l[:, 0] -= half_l[:, 0].max() + 6
     half_r = half_r.copy(); half_r[:, 0] -= half_r[:, 0].min() - 6
     sulc_l = load_scalar(fsavg.sulc_left)
@@ -267,6 +269,13 @@ async def video_file(job: JobState = Depends(access)):
     return job_file(job.video)
 
 
+@app.get("/jobs/{job_id}/preview")
+async def preview(job: JobState = Depends(access)):
+    if job.result is None:
+        raise HTTPException(404, "preview not ready")
+    return job_file(job.video.with_suffix(".norm.mp4"))
+
+
 @app.get("/jobs/{job_id}/predictions")
 async def predictions(job: JobState = Depends(access)):
     return job_file(job.folder / "predictions.bin")
@@ -276,9 +285,22 @@ async def predictions(job: JobState = Depends(access)):
 async def thumbnail(frame: int, job: JobState = Depends(access)):
     return job_file(job.folder / "thumbs" / f"{frame:04d}.jpg")
 
+
 @app.get("/", response_class=HTMLResponse)
 def index():
-    return (STATIC / "index.html").read_text()
+    html = (STATIC / "index.html").read_text(encoding="utf-8")
+    return HTMLResponse(html.replace("<head>", '<head><meta name="tribev2" content="enabled">', 1), headers={
+        "Content-Security-Policy": "default-src 'self'; img-src 'self' data:; media-src 'self' blob:; object-src 'none'; "
+                                   "frame-ancestors 'none'; base-uri 'none'",
+        "Referrer-Policy": "no-referrer",
+    })
+
+
+@app.get("/{asset}")
+def viewer_asset(asset: str):
+    if asset not in VIEWER_ASSETS:
+        raise HTTPException(404, "unknown asset")
+    return FileResponse(STATIC / asset, headers={"X-Content-Type-Options": "nosniff"})
 
 
 def _reduce(preds: np.ndarray, segments) -> dict:
@@ -448,6 +470,8 @@ def _run_job(job_id: str, video_path: Path, language: str = "english") -> None:
             job.q.put({"type": "progress", "phase": "Saving predictions", "percent": 50})
             res.update(_save_preds_binary(job_id, preds))
             res["mesh_url"] = state["mesh_url"]
+            if video_path != job.video:
+                res["preview_url"] = f"/jobs/{job_id}/preview"
             job.q.put({"type": "progress", "phase": "Saving predictions", "percent": 100})
             res["elapsed_sec"] = round(time.time() - started, 2)
             job.result = res
