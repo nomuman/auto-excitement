@@ -232,13 +232,14 @@
     const candidates = Cuts.keep(rows, lower, min);
     const list = byId("ranges");
     list.replaceChildren();
-    const checks = candidates.map((range) => intervalChoice(list, range));
-    byId("keptList").hidden = !candidates.length;
-    list.onchange = () => applySelection(candidates, checks, lower);
-    applySelection(candidates, checks, lower);
+    const choices = candidates.map((range) => intervalChoice(list, range));
+    byId("keptList").hidden = !choices.length;
+    list.onchange = () => applySelection(choices, lower);
+    applySelection(choices, lower);
   }
 
-  function intervalChoice(list, [start, end]) {
+  function intervalChoice(list, range) {
+    const [start, end] = range;
     const time = clock(start) + " – " + clock(end);
     const row = document.createElement("div");
     const jump = document.createElement("button");
@@ -253,12 +254,12 @@
     label.append(check, "残す");
     row.append(jump, label);
     list.append(row);
-    return check;
+    return { range, check };
   }
 
-  function applySelection(candidates, checks, lower) {
+  function applySelection(choices, lower) {
     if (reviewing) stop();
-    ranges = candidates.filter((_, index) => checks[index].checked);
+    ranges = choices.filter(({ check }) => check.checked).map(({ range }) => range);
     const total = ranges.reduce((v, [s, e]) => v + e - s, 0);
     byId("kept").textContent = fmt(total);
     byId("count").textContent = ranges.length + " 区間";
@@ -275,7 +276,7 @@
     const empty = byId("empty");
     empty.hidden = !!ranges.length;
     if (ranges.length) return;
-    if (candidates.length) empty.textContent = "残したい区間にチェックを入れてください。";
+    if (choices.length) empty.textContent = "残したい区間にチェックを入れてください。";
     else if (clip.kind === "local" && clip.data.levels.every((value) => value < -70))
       empty.textContent = "音量が小さすぎるため、区間を選べません。";
     else empty.textContent = "下限を下げるか、最短の長さを短くしてください。";
