@@ -222,7 +222,6 @@
   }
 
   function updateCuts() {
-    if (reviewing) stop();
     const lower = threshold.valueAsNumber,
       min = minimum.valueAsNumber;
     const local = clip.kind === "local";
@@ -230,32 +229,56 @@
     byId("minimum").value = fmt(min) + " 秒";
     rangeStyle(threshold, byId("threshold").value);
     rangeStyle(minimum, byId("minimum").value);
-    ranges = Cuts.keep(rows, lower, min);
+    const candidates = Cuts.keep(rows, lower, min);
+    const list = byId("ranges");
+    list.replaceChildren();
+    const checks = candidates.map((range) => intervalChoice(list, range));
+    byId("keptList").hidden = !candidates.length;
+    list.onchange = () => applySelection(candidates, checks, lower);
+    applySelection(candidates, checks, lower);
+  }
+
+  function intervalChoice(list, [start, end]) {
+    const time = clock(start) + " – " + clock(end);
+    const row = document.createElement("div");
+    const jump = document.createElement("button");
+    jump.textContent = time;
+    jump.setAttribute("aria-label", time + " を確認");
+    jump.onclick = () => seek(start);
+    const label = document.createElement("label");
+    const check = document.createElement("input");
+    check.type = "checkbox";
+    check.checked = true;
+    check.setAttribute("aria-label", time + " を残す");
+    label.append(check, "残す");
+    row.append(jump, label);
+    list.append(row);
+    return check;
+  }
+
+  function applySelection(candidates, checks, lower) {
+    if (reviewing) stop();
+    ranges = candidates.filter((_, index) => checks[index].checked);
     const total = ranges.reduce((v, [s, e]) => v + e - s, 0);
     byId("kept").textContent = fmt(total);
     byId("count").textContent = ranges.length + " 区間";
     preview.disabled = byId("export").disabled = !ranges.length;
-    byId("empty").hidden = !!ranges.length;
-    byId("empty").textContent =
-      local && Math.max(...clip.data.levels) < -70
-        ? "音量が小さすぎるため、区間を選べません。"
-        : "下限を下げるか、最短の長さを短くしてください。";
-    const list = byId("ranges");
     const strip = byId("selection");
-    list.replaceChildren();
     strip.replaceChildren();
     for (const [start, end] of ranges) {
       const bar = document.createElement("i");
       bar.style.left = (start / clip.duration) * 100 + "%";
       bar.style.width = ((end - start) / clip.duration) * 100 + "%";
       strip.append(bar);
-      const node = document.createElement("button");
-      node.textContent = clock(start) + " – " + clock(end);
-      node.onclick = () => seek(start);
-      list.append(node);
     }
-    byId("keptList").hidden = !ranges.length;
     timeline.select(ranges, lower);
+    const empty = byId("empty");
+    empty.hidden = !!ranges.length;
+    if (ranges.length) return;
+    if (candidates.length) empty.textContent = "残したい区間にチェックを入れてください。";
+    else if (clip.kind === "local" && clip.data.levels.every((value) => value < -70))
+      empty.textContent = "音量が小さすぎるため、区間を選べません。";
+    else empty.textContent = "下限を下げるか、最短の長さを短くしてください。";
   }
 
   function ticks(name, first, middle, last) {

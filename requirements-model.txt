@@ -1,0 +1,7 @@
+-r requirements.txt
+-e ./tribev2-src[plotting]
+imageio-ffmpeg==0.8.2
+nibabel==5.5.0
+nilearn==0.14.1
+pyvista==0.49.3
+vtk==9.7.3

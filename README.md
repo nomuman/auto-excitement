@@ -11,7 +11,8 @@
 1. リポジトリをダウンロードして展開し、[static/index.html](static/index.html) をブラウザで開きます。
 2. 「残す区間を再生」を押すと、列車が鉄橋を渡る場面から3区間、合計11秒が流れます。見本のスコアは架空です。
 3. 下限を動かして、緑の部分がどう変わるかを見ます。「最短の長さ」を増やすと、短い区間を除けます。
-4. 「書き出す」から、選んだ区間の開始・終了時刻を JSON で保存できます。
+4. 「区間ごとに選ぶ」を開き、時刻を押して場面を確認します。「残す」のチェックを外した区間は、プレビューと書き出しの両方から外れます。下限や長さを変えると区間を選び直せます。
+5. 「書き出す」から、選んだ区間の開始・終了時刻を JSON で保存できます。
 
 映像と音声を含む HTML を1ファイルで持ち歩くには、リポジトリのルートで次を実行します。Python の標準ライブラリだけを使います。
 
@@ -49,19 +50,19 @@ cd auto-excitement
 git clone https://github.com/facebookresearch/tribev2.git tribev2-src
 python3.11 -m venv venv
 source venv/bin/activate
-pip install -r requirements.txt
-pip install -e ./tribev2-src
+python -m pip install -r requirements-model.txt
+python -m pip check
 patches/apply.sh
 python build_atlas.py
 ```
 
-日本語モードを使う場合は、追加で次を実行します。
+`patches/apply.sh` は手元の TRIBEv2 と仮想環境内の neuralset の両方を確認してから、日本語対応の差分を適用します。日本語モードを使う場合は、追加で次を実行します。
 
 ```sh
 python -m spacy download ja_core_news_lg
 ```
 
-WhisperXとuvは別途利用できる状態にしてください。モデルやアトラスの取得には外部通信とディスク容量が必要です。
+PyTorch のバージョンは TRIBEv2 の指定に従います。GPU を使う前に、[CUDA が有効か確認](GCP_SETUP_GUIDE.md)してください。モデルやアトラスの取得には外部通信とディスク容量が必要です。
 
 ### サーバーの起動
 
@@ -77,12 +78,19 @@ Node.js 22 と Python 3.11 を使います。GPU は不要です。
 
 ```sh
 node --test tests/*.test.cjs
-uv run --python 3.11 --with fastapi==0.136.1 --with numpy==2.2.6 \
-  --with python-multipart==0.0.27 --with httpx==0.28.1 \
+uv run --python 3.11 --with-requirements requirements.txt --with httpx==0.28.1 \
   python -m unittest discover -s tests -v
 ```
 
 [アップロードと配信のテスト](tests/test_uploads.py) はモデルをロードせず、保存先の分離、動画の部分取得、期限切れ、エラー通知を確認します。FFmpeg が PATH にあれば合成動画から波形とサムネイルも作ります。モデルを使った検証には別途 `python smoke_load.py` と `python smoke_predict.py` を実行します。後者はサンプル動画をダウンロードします。
+
+ブラウザで区間の選択、再生、JSON 保存を確認するには、次の操作で Chromium と WebKit を用意します。
+
+```sh
+npm install --prefix .local --no-save playwright@1.65.2
+.local/node_modules/.bin/playwright install --only-shell chromium webkit
+NODE_PATH="$PWD/.local/node_modules" node tests/check_review.cjs
+```
 
 ## コードとライセンス
 
