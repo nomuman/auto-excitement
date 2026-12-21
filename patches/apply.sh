@@ -1,46 +1,48 @@
 #!/usr/bin/env bash
-# Apply local patches that the viewer relies on.
-#
-# 1) tribev2.patch — adds Japanese support and the `--task translate` route to
-#    facebookresearch/tribev2 (must be cloned and editable-installed already).
-# 2) neuralset.patch — adds Japanese to neuralset's spaCy language map (the
-#    package that is pulled in transitively as a tribev2 dependency).
-#
-# Re-running this script is a no-op once the patches are applied.
-
 set -euo pipefail
-HERE="$(cd "$(dirname "$0")" && pwd)"
-ROOT="${VIEWER_ROOT:-$(cd "$HERE/.." && pwd)}"
 
-apply() {
-  local target="$1" patch="$2"
-  if patch -p1 --dry-run -d "$target" -f --silent < "$patch" >/dev/null 2>&1; then
-    echo "applying  $patch  ->  $target"
-    patch -p1 -d "$target" < "$patch"
+here="$(cd "$(dirname "$0")" && pwd)"
+root="${VIEWER_ROOT:-$(cd "$here/.." && pwd)}"
+tribe="${VIEWER_TRIBE_SRC:-$root/tribev2-src}"
+
+if [[ ! -d "$tribe/tribev2" ]]; then
+  echo "TRIBEv2 sources not found. Clone tribev2-src or set VIEWER_TRIBE_SRC." >&2
+  exit 1
+fi
+
+packages="$(python - <<'PY'
+from importlib.util import find_spec
+from pathlib import Path
+import sys
+
+module = find_spec("neuralset")
+if not module or not module.origin:
+    sys.exit("Install requirements-model.txt in the viewer environment first.")
+directory = Path(module.origin).resolve().parent.parent
+if sys.prefix == sys.base_prefix or not directory.is_relative_to(Path(sys.prefix).resolve()):
+    sys.exit("Activate the viewer virtual environment before patching neuralset.")
+print(directory)
+PY
+)"
+
+check_patch() {
+  local target="$1" file="$2"
+  if patch -p1 -f --silent --dry-run -d "$target" < "$file" >/dev/null 2>&1; then
+    echo apply
+  elif patch -p1 -R -f --silent --dry-run -d "$target" < "$file" >/dev/null 2>&1; then
+    echo skip
   else
-    if patch -p1 -R --dry-run -d "$target" -f --silent < "$patch" >/dev/null 2>&1; then
-      echo "skipping  $patch  (already applied to $target)"
-    else
-      echo "ERROR     $patch  cannot be applied or reversed cleanly against $target" >&2
-      exit 1
-    fi
+    echo "Cannot apply ${file##*/}. Check the installed version." >&2
+    return 1
   fi
 }
 
-# tribev2 source. Resolve from VIEWER_TRIBE_SRC, fall back to ./tribev2-src.
-TRIBE_SRC="${VIEWER_TRIBE_SRC:-$ROOT/tribev2-src}"
-if [[ ! -d "$TRIBE_SRC/tribev2" ]]; then
-  echo "ERROR: tribev2 sources not found at $TRIBE_SRC. Set VIEWER_TRIBE_SRC=path." >&2
-  exit 1
+tribe_action="$(check_patch "$tribe" "$here/tribev2.patch")"
+neural_action="$(check_patch "$packages" "$here/neuralset.patch")"
+if [[ "$tribe_action" == apply ]]; then
+  patch -p1 -f -d "$tribe" < "$here/tribev2.patch"
 fi
-apply "$TRIBE_SRC" "$HERE/tribev2.patch"
-
-# neuralset is inside the active venv site-packages. Locate it via Python.
-SITE_PACKAGES="$(python -c 'import neuralset, os, pathlib; print(pathlib.Path(neuralset.__file__).parent.parent)')"
-if [[ -z "$SITE_PACKAGES" ]]; then
-  echo "ERROR: cannot locate neuralset; activate the viewer venv first." >&2
-  exit 1
+if [[ "$neural_action" == apply ]]; then
+  patch -p1 -f -d "$packages" < "$here/neuralset.patch"
 fi
-apply "$SITE_PACKAGES" "$HERE/neuralset.patch"
-
-echo "done."
+echo "Japanese support is ready."

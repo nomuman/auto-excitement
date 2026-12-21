@@ -103,7 +103,7 @@
           </div>
           <div class="summary" id="summary">
             <p><strong id="kept">—</strong> 秒 <span id="length"></span></p>
-            <span id="count"></span>
+            <span id="count" role="status"></span>
           </div>
           <div class="selection" id="selection" aria-hidden="true"></div>
           <div class="adjust">
@@ -122,6 +122,11 @@
             <input type="range" id="cutMinKeep" min="0" max="10" step="0.25" value="1" />
             <div class="ticks" aria-hidden="true" id="seconds"></div>
           </div>
+          <details id="keptList">
+            <summary>区間ごとに選ぶ</summary>
+            <p>時刻を押すとその場面に移ります。下限や長さを変えると選び直しになります。</p>
+            <div id="ranges"></div>
+          </details>
           <p id="empty" role="status" hidden></p>
           <div class="actions">
             <button id="previewCut" class="primary" disabled>
@@ -196,10 +201,6 @@
           </div>
         </div>
       </section>
-      <details class="notes" id="keptList">
-        <summary>残す区間の一覧</summary>
-        <div id="ranges"></div>
-      </details>
     </main>
     <dialog id="importDialog" aria-labelledby="uploadTitle">
       <div class="hrow">
@@ -278,7 +279,7 @@
           下限を動かすと、その値以上の時間が緑で表示されます。短い場面を除くには「最短の長さ」を長くします。
         </li>
         <li>
-          「残す区間を再生」でつながりを確認できます。「書き出す」から時刻の一覧と FFmpeg
+          「区間ごとに選ぶ」で不要な場面のチェックを外し、「残す区間を再生」でつながりを確認します。「書き出す」から時刻の一覧と FFmpeg
           コマンドを保存できます。
         </li>
       </ol>

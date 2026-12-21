@@ -4,7 +4,7 @@
 
 ## VM の準備
 
-Google Cloud のプロジェクト、課金設定、利用するリージョンの GPU 割り当てを確認します。[GPU 搭載 VM](https://cloud.google.com/compute/docs/gpus/create-vm-with-gpus) を作る際は、手元から SSH で接続できる構成にします。VM やネットワークの設定は組織の管理方針に合わせてください。
+Google Cloud のプロジェクト、課金設定、利用するリージョンの GPU 割り当てを確認します。[GPU 搭載 VM](https://docs.cloud.google.com/compute/docs/gpus/create-vm-with-gpus) を作る際は、手元から SSH で接続できる構成にします。VM やネットワークの設定は組織の管理方針に合わせてください。
 
 - Linux、Python 3.11、NVIDIA ドライバ、CUDA 対応の PyTorch、FFmpeg と uv を使います。
 - モデル、アトラス、依存ライブラリ、処理中の動画とキャッシュを置く容量が必要です。動画の長さやモデル設定で必要なメモリが変わります。
@@ -33,10 +33,10 @@ gcloud compute ssh VM_NAME --project=PROJECT_ID --zone=ZONE -- \
   -N -L 127.0.0.1:8000:127.0.0.1:8000 -o ExitOnForwardFailure=yes
 ```
 
-トンネルを開いたまま、手元のブラウザで `http://127.0.0.1:8000` を開きます。手元のポートが使用中なら、左側の `8000` を `18000` などに変更し、ブラウザにも同じ番号を指定します。[gcloud compute ssh の引数](https://cloud.google.com/sdk/gcloud/reference/compute/ssh) も参照してください。
+トンネルを開いたまま、手元のブラウザで `http://127.0.0.1:8000` を開きます。手元のポートが使用中なら、左側の `8000` を `18000` などに変更し、ブラウザにも同じ番号を指定します。[gcloud compute ssh の引数](https://docs.cloud.google.com/sdk/gcloud/reference/compute/ssh) も参照してください。
 
 ## 終了する
 
 1. 必要な結果を手元に残し、VM 側でサーバーを終了します。
 2. トンネルを閉じます。過去の版で作った `static/videos/`、`static/thumbs/`、`static/preds/` やモデルのキャッシュが残っていないか確認します。
-3. VM を停止し、保持中のディスクや予約済み IP などを確認します。[停止時に残るリソース](https://cloud.google.com/compute/docs/instances/suspend-stop-reset-instances-overview) と請求画面で継続費用を確認してください。
+3. VM を停止し、保持中のディスクや予約済み IP などを確認します。[停止時に残るリソース](https://docs.cloud.google.com/compute/docs/instances/suspend-stop-reset-instances-overview) と請求画面で継続費用を確認してください。

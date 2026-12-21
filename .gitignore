@@ -20,3 +20,4 @@ tribev2-src/
 # Server logs
 *.log
 nohup.out
+.local/
