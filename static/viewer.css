@@ -609,8 +609,46 @@ output {
   accent-color: var(--mint);
 }
 #ranges button {
-  padding: 0.45rem;
-  font: 500 0.87rem/1.3 var(--mono);
+  flex: 1;
+  display: grid;
+  grid-template-columns: auto 1fr;
+  column-gap: 0.72rem;
+  row-gap: 0;
+  text-align: left;
+  padding: 0.42rem 0.6rem;
+  font: 500 0.86rem/1.35 var(--mono);
+}
+#ranges button::before {
+  content: "";
+  grid-row: span 2;
+  border-block: 0.42rem solid transparent;
+  border-left: 0.68rem solid var(--mint);
+}
+#ranges button[aria-pressed="true"] {
+  border-color: var(--mint);
+}
+#ranges button[aria-pressed="true"]::before {
+  width: 0.56rem;
+  height: 0.85rem;
+  border: solid var(--mint);
+  border-width: 0 0.18rem;
+}
+#ranges small {
+  font: 0.82rem/1.4 system-ui, sans-serif;
+  color: var(--mint);
+}
+.workspace:has(#keptList[open]) .monitor:not(:fullscreen) {
+  align-self: start;
+}
+@media (max-width: 925px) and (max-aspect-ratio: 2/3) {
+  html {
+    scroll-padding-top: calc(54vw + 60px);
+  }
+  .monitor:not(:fullscreen) {
+    position: sticky;
+    top: 0;
+    z-index: 2;
+  }
 }
 #words {
   max-height: 210px;
@@ -935,10 +973,11 @@ html:has(dialog[open]) {
     min-height: 38px;
   }
   .adjust {
-    margin-top: 0.85rem;
+    margin-top: 0.54rem;
   }
+  #keptList,
   .editor .actions {
-    margin-top: 1rem;
+    margin-top: 0.26rem;
   }
   button,
   .actions button {
