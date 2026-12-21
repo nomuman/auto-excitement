@@ -13,19 +13,20 @@
   let request,
     file,
     animation,
-    reviewing = false,
+    reviewing,
     lastTime = -1;
   let marks = [];
+  const excluded = new Set();
   const clamp = (n, limit) => Math.min(limit, Math.max(0, n));
   const fmt = (n) => n.toFixed(2).replace(/0$/, "");
   function clock(time) {
-    const ticks = Math.round(time * 10);
+    const ticks = Math.round(time * 100);
     return (
-      String(Math.floor(ticks / 600)).padStart(2, "0") +
+      String(Math.floor(ticks / 6000)).padStart(2, "0") +
       ":" +
-      String(Math.floor(ticks / 10) % 60).padStart(2, "0") +
+      String(Math.floor(ticks / 100) % 60).padStart(2, "0") +
       "." +
-      (ticks % 10)
+      String(ticks % 100).padStart(2, "0")
     );
   }
   function rangeStyle(input, text) {
@@ -39,13 +40,23 @@
       .setAttribute("href", "#i-" + name);
     byId(id).setAttribute("aria-label", label);
   }
-  function setReview(active) {
-    reviewing = active;
-    const label = active ? "区間再生を停止" : "残す区間を再生";
-    symbol("previewCut", active ? "pause" : "play", label);
+  function setReview(next) {
+    reviewing?.button.setAttribute("aria-pressed", "false");
+    reviewing = next;
+    reviewing?.button.setAttribute("aria-pressed", "true");
+    const combined = reviewing?.button === preview;
+    const label = combined ? "区間再生を停止" : "残す区間を再生";
+    symbol("previewCut", combined ? "pause" : "play", label);
     preview.querySelector("span").textContent = label;
-    preview.setAttribute("aria-pressed", String(active));
   }
+  function review(button, intervals) {
+    if (reviewing?.button === button) return stop();
+    if (!intervals.length) return;
+    video.currentTime = intervals[0][0];
+    setReview({ button, intervals });
+    play();
+  }
+
   function problem(message = "") {
     byId("problem").textContent = message;
     byId("problem").hidden = !message;
@@ -70,13 +81,13 @@
     }
   }
   function seek(seconds) {
-    setReview(false);
+    setReview();
     video.currentTime = clamp(seconds, clip.duration);
     sync();
   }
   function stop() {
     video.pause();
-    setReview(false);
+    setReview();
   }
   async function play() {
     problem();
@@ -94,10 +105,11 @@
   }
   function update() {
     if (reviewing && !video.seeking) {
-      const next = Cuts.next(ranges, video.currentTime);
+      const { intervals } = reviewing;
+      const next = Cuts.next(intervals, video.currentTime);
       if (next === null) {
         stop();
-        video.currentTime = ranges.at(-1)[1];
+        video.currentTime = intervals.at(-1)[1];
       } else if (next > video.currentTime) video.currentTime = next;
     }
     sync();
@@ -119,10 +131,10 @@
     video.onpause = () => {
       symbol("play", "play", "再生");
       cancelAnimationFrame(animation);
-      if (video.paused) setReview(false);
+      if (video.paused) setReview();
     };
     video.onended = () => {
-      setReview(false);
+      setReview();
       sync();
     };
     video.onseeked = update;
@@ -170,16 +182,8 @@
         seek(video.currentTime + (e.key === "ArrowLeft" ? -1 : 1));
       }
     });
-    preview.onclick = () => {
-      if (reviewing) {
-        stop();
-        return;
-      }
-      if (!ranges.length) return;
-      video.currentTime = ranges[0][0];
-      setReview(true);
-      play();
-    };
+    preview.setAttribute("aria-pressed", "false");
+    preview.onclick = () => review(preview, ranges);
   }
 
   function marker(parent, start, end, content) {
@@ -242,17 +246,25 @@
     const [start, end] = range;
     const time = clock(start) + " – " + clock(end);
     const row = document.createElement("div");
-    const jump = document.createElement("button");
-    jump.textContent = time;
-    jump.setAttribute("aria-label", time + " を確認");
-    jump.onclick = () => seek(start);
+    const playRange = document.createElement("button");
+    const length = document.createElement("small");
+    length.textContent = fmt(end - start) + "秒";
+    playRange.append(time, length);
+    playRange.setAttribute("aria-label", time + " の" + length.textContent + "を再生");
+    playRange.setAttribute("aria-pressed", "false");
+    playRange.onclick = () => review(playRange, [range]);
     const label = document.createElement("label");
     const check = document.createElement("input");
     check.type = "checkbox";
-    check.checked = true;
+    const key = range.join("/");
+    check.checked = !excluded.has(key);
+    check.onchange = () => {
+      if (check.checked) excluded.delete(key);
+      else excluded.add(key);
+    };
     check.setAttribute("aria-label", time + " を残す");
     label.append(check, "残す");
-    row.append(jump, label);
+    row.append(playRange, label);
     list.append(row);
     return { range, check };
   }
@@ -292,6 +304,7 @@
     );
   }
   function reset() {
+    excluded.clear();
     threshold.value = defaultLower;
     minimum.value = defaultMin;
     updateCuts();
@@ -324,7 +337,7 @@
     slider.max = duration;
     byId("duration").textContent = clock(duration);
     byId("length").textContent = "/ " + fmt(duration) + " 秒";
-    byId("thresholdLabel").textContent = local ? "音量の下限" : "Excitement の下限";
+    byId("thresholdLabel").textContent = local ? "音量の下限" : sample ? "スコアの下限" : "Excitement の下限";
     threshold.min = local ? -70 : -2;
     threshold.max = local ? 0 : 2;
     threshold.step = local ? 1 : 0.05;
@@ -376,10 +389,16 @@
     const script = Cuts.command(ranges);
     byId("description").textContent =
       (sample ? "サンプル映像の " : "") + ranges.length + " 区間、計 " + byId("kept").textContent + " 秒";
-    movie.hidden = !sample;
-    byId("sourceNote").textContent = sample
-      ? "見本の動画を input.mp4 として保存し、FFmpeg を用意してください。"
-      : "選んだ動画を input.mp4 という名前でコピーし、FFmpeg を用意してください。";
+    const useFile = sample && movie.protocol === "file:";
+    movie.hidden = !sample || useFile;
+    const note = byId("sourceNote");
+    if (useFile) {
+      note.textContent = "index.html と同じ場所にある scene.mp4 を input.mp4 という名前でコピーしてください。";
+    } else {
+      note.textContent = sample
+        ? "見本の動画を input.mp4 として保存してください。"
+        : "選んだ動画を input.mp4 という名前でコピーしてください。";
+    }
     byId("ffmpegCmd").textContent = script;
     byId("downloadFfmpeg").onclick = () =>
       download("keep.sh", "#!/bin/sh\nset -eu\n" + script + "\n", "text/x-shellscript");
@@ -410,11 +429,11 @@
     const enabled =
       !!document.querySelector('meta[name="tribev2"][content="enabled"]') &&
       ["http:", "https:"].includes(location.protocol);
-    if (!enabled)
-      byId("serverHint").textContent =
-        "予測を使うには Python サーバーを起動し、配信されたページを開いてください。";
-    else
+    if (enabled) {
       byId("serverHint").textContent = byId("serverHint").textContent.replace("このサーバー", location.host);
+    } else {
+      server.closest("fieldset").replaceWith(byId("localHint"));
+    }
 
     function pending(active) {
       run.disabled = input.disabled = local.disabled = language.disabled = active;

@@ -82,8 +82,8 @@
               <svg aria-hidden="true"><use href="#i-play" /></svg>
             </button>
             <span class="clock"
-              ><span id="current">00:00.0</span
-              ><span class="total"> / <span id="duration">00:18.0</span></span></span
+              ><span id="current">00:00.00</span
+              ><span class="total"> / <span id="duration">00:18.00</span></span></span
             >
             <input type="range" id="seek" aria-label="再生位置" min="0" max="18" step="0.01" value="0" />
             <button id="mute" class="icon" aria-label="ミュート">
@@ -108,7 +108,7 @@
           <div class="selection" id="selection" aria-hidden="true"></div>
           <div class="adjust">
             <div class="hrow">
-              <label for="cutThresh" id="thresholdLabel">Excitement の下限</label>
+              <label for="cutThresh" id="thresholdLabel">スコアの下限</label>
               <output for="cutThresh" id="threshold"></output>
             </div>
             <input type="range" id="cutThresh" min="-2" max="2" step="0.05" value="0" />
@@ -124,7 +124,7 @@
           </div>
           <details id="keptList">
             <summary>区間ごとに選ぶ</summary>
-            <p>時刻を押すとその場面に移ります。下限や長さを変えると選び直しになります。</p>
+            <p>時刻を押すと、その区間だけ再生します。チェックを外した区間も試せます。</p>
             <div id="ranges"></div>
           </details>
           <p id="empty" role="status" hidden></p>
@@ -218,7 +218,7 @@
       <fieldset>
         <legend>区間の選び方</legend>
         <label><input type="radio" id="local" name="method" checked />音量で選ぶ<span>端末内</span></label>
-        <p>ファイルは送信しません。ブラウザで再生できる3分・120 MBまでの動画が対象です。</p>
+        <p id="localHint">この端末で音量を調べます。ファイルは送信しません。長さは3分、容量は120 MBまでです。</p>
         <label><input type="radio" id="server" name="method" />TRIBEv2 で予測する<span>サーバー</span></label>
         <p id="serverHint">
           撮影情報を含む元の動画がこのサーバーに送信されます。処理後、アクセスがなくなると約1時間で動画と結果を削除します。モデルのキャッシュは残る場合があります。送信後に画面を閉じても処理は続きます。
@@ -255,7 +255,7 @@
       <p id="sourceNote"></p>
       <a id="exampleDownload" href="scene.mp4" download="input.mp4">見本の動画を保存（MP4）</a>
       <p>
-        同じフォルダで次のコマンドを実行します。出力先は
+        FFmpeg を用意し、input.mp4 と同じフォルダで次のコマンドを実行します。出力先は
         <code>output_kept.mp4</code> です。同名のファイルがあると停止します。
       </p>
       <pre tabindex="0" id="ffmpegCmd"></pre>
