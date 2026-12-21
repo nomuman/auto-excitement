@@ -70,4 +70,35 @@ for (const engine of [chromium, webkit]) {
     assert.match(await page.locator("#importDialog").innerText(), /送信しません/);
     assert.deepEqual(requests, []);
   });
+
+  test(`${engine.name()} switches from a selected file back to the sample`, async (t) => {
+    const browser = await engine.launch();
+    t.after(() => browser.close());
+    const page = await browser.newPage();
+    const errors = [];
+    page.on("console", (message) => {
+      if (message.type() === "error") errors.push(message.text());
+    });
+    await page.goto(pathToFileURL(resolve("static/index.html")).href);
+    await page.evaluate(() => {
+      const revoke = URL.revokeObjectURL;
+      URL.revokeObjectURL = (url) => {
+        const video = document.querySelector("#video");
+        window.releasedWhileInUse = video.currentSrc === url || video.src === url;
+        revoke.call(URL, url);
+      };
+    });
+    await page.locator("#openFile").click();
+    await page.setInputFiles("#file", "static/scene.mp4");
+    await page.locator("#run").click();
+    await page.waitForFunction(() => document.querySelector("#video").currentSrc.startsWith("blob:"));
+    await page.locator("#sample").click();
+    await page.locator("#play").click();
+    await page.waitForFunction(() => {
+      const video = document.querySelector("#video");
+      return video.currentSrc.endsWith("/scene.mp4") && video.currentTime > 0;
+    });
+    assert.equal(await page.evaluate(() => window.releasedWhileInUse), false);
+    assert.deepEqual(errors, []);
+  });
 }

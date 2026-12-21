@@ -318,7 +318,10 @@
     stop();
     surface?.dispose();
     surface = undefined;
-    if (clip?.kind === "local") URL.revokeObjectURL(clip.url);
+    if (clip?.kind === "local") {
+      const previous = clip.url;
+      video.addEventListener("loadstart", () => URL.revokeObjectURL(previous), { once: true });
+    }
     clip = next;
     rows = segments;
     lastTime = -1;
