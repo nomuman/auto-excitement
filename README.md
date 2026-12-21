@@ -35,12 +35,16 @@ python3 pack_demo.py > auto-excitement.html
 
 予測値は同じ動画の中での変化を比べるための指標です。視聴者の感情や動画の優劣は判定できません。字幕、7つの脳ネットワーク、主成分を再生位置に合わせて見られます。脳表面の予測値は「3Dで見る」を押したときだけ読み込みます。描画には WebGL 2 が必要です。
 
-- 接続先は `127.0.0.1:8000` です。認証はありません。共有マシンで機密の動画を扱わないでください。
+- `127.0.0.1` または `localhost` で開きます。別のサイトやポートからのブラウザ送信は受け付けません。ユーザー認証はないため、共有マシンで機密の動画を扱わないでください。
 - 送信用のファイル名は固定しますが、動画に含まれる撮影情報はサーバーに届きます。送信後に画面を閉じても処理は続きます。
 - 元動画、変換後の動画、サムネイル、予測データは、処理完了後に約1時間アクセスがないと削除します。転送中のファイルは保持します。モデル側のキャッシュや異常終了時の残存ファイルは別途確認してください。
 - 過去の版の `static/videos/`、`static/thumbs/`、`static/preds/` は配信対象から外しました。既存ファイルは自動削除しません。
 
 ### 起動の準備
+
+音量で選ぶ場合は、この手順を省けます。
+
+GPU で解析する場合は専用の環境を用意し、出所の分かる動画だけを使ってください。[TRIBEv2 の指定](https://github.com/facebookresearch/tribev2/blob/af58661791a351a448a489042a28f6c37e1c14b7/pyproject.toml) と [MoviePy の指定](https://pypi.org/pypi/moviepy/2.2.1/json) で更新できない依存があります。Linux と Python 3.11 で確認した構成では、[PyTorch 2.6.0](https://pypi.org/pypi/torch/2.6.0/json)、[Pillow 11.3.0](https://pypi.org/pypi/pillow/11.3.0/json)、[orjson 3.13.0](https://pypi.org/pypi/orjson/3.13.0/json) に PyPI のセキュリティ情報があります。導入前に各ページの `vulnerabilities` を確認してください。
 
 Python 3.11、FFmpeg、uv、WhisperX と GPU 環境を用意します。[Compute Engine を使う場合の接続手順](GCP_SETUP_GUIDE.md) もあります。
 
@@ -48,6 +52,7 @@ Python 3.11、FFmpeg、uv、WhisperX と GPU 環境を用意します。[Compute
 git clone https://github.com/nomuman/auto-excitement.git
 cd auto-excitement
 git clone https://github.com/facebookresearch/tribev2.git tribev2-src
+git -C tribev2-src checkout --detach af58661791a351a448a489042a28f6c37e1c14b7
 python3.11 -m venv venv
 source venv/bin/activate
 python -m pip install -r requirements-model.txt
@@ -78,7 +83,7 @@ Node.js 22 と Python 3.11 を使います。GPU は不要です。
 
 ```sh
 node --test tests/*.test.cjs
-uv run --python 3.11 --with-requirements requirements.txt --with httpx==0.28.1 \
+uv run --isolated --python 3.11 --with-requirements requirements.txt --with httpx2==2.18.1 \
   python -m unittest discover -s tests -v
 ```
 

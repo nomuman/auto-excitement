@@ -107,6 +107,8 @@ const Source = (() => {
     body.append("language", language);
     progress("動画を送信しています");
     const response = await fetch("/predict", { method: "POST", body, signal, redirect: "error" });
+    if (response.status === 403)
+      throw new UserError("送信が拒否されました。サーバーのページを開き直してください。音量で選ぶ場合は送信不要です。");
     if (!response.ok) throw new UserError("送信できません。動画形式とサーバーの状態を確認してください。");
     const { job_id: id } = await response.json();
     if (!/^[0-9a-f]{32}$/.test(id))

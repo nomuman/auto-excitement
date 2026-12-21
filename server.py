@@ -24,8 +24,11 @@ from typing import Any
 
 import numpy as np
 from fastapi import Depends, FastAPI, UploadFile, File, Form, HTTPException
-from fastapi.responses import FileResponse, HTMLResponse, StreamingResponse
 from fastapi.concurrency import run_in_threadpool
+from fastapi.middleware.trustedhost import TrustedHostMiddleware
+from fastapi.responses import FileResponse, HTMLResponse, PlainTextResponse, StreamingResponse
+from starlette.datastructures import Headers
+from starlette.types import ASGIApp, Receive, Scope, Send
 
 ROOT = Path(__file__).parent
 CACHE = ROOT / "cache"
@@ -256,7 +259,25 @@ def job_file(path: Path):
     return FileResponse(path, headers={"Cache-Control": "no-store", "X-Content-Type-Options": "nosniff"})
 
 
+class SameOriginMiddleware:
+    def __init__(self, app: ASGIApp):
+        self.app = app
+
+    async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
+        if scope["type"] == "http":
+            headers = Headers(scope=scope)
+            expected = f"{scope['scheme']}://{headers['host']}"
+            origin = headers.get("origin", expected)
+            site = headers.get("sec-fetch-site")
+            if origin != expected or site not in (None, "none", "same-origin"):
+                await PlainTextResponse("Open the local viewer first.", status_code=403)(scope, receive, send)
+                return
+        await self.app(scope, receive, send)
+
+
 app = FastAPI(lifespan=lifespan, title="TRIBEv2 viewer")
+app.add_middleware(SameOriginMiddleware)
+app.add_middleware(TrustedHostMiddleware, allowed_hosts=["127.0.0.1", "localhost"])
 
 
 @app.get("/static/mesh/fsaverage5.bin")

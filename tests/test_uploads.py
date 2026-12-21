@@ -26,7 +26,7 @@ class UploadTest(unittest.TestCase):
         self.addCleanup(self.temp.cleanup)
         self.root = Path(self.temp.name)
         (self.root / "videos").mkdir()
-        self.client = TestClient(server.app)
+        self.client = TestClient(server.app, base_url="http://127.0.0.1:8000")
         self.addCleanup(self.client.close)
         self.requests = queue.Queue()
         self.enterContext(patch.object(server, "STATIC", self.root))
@@ -44,6 +44,30 @@ class UploadTest(unittest.TestCase):
     def upload(self, contents, name="sample.mp4", language="english"):
         return self.client.post("/predict", files={"video": (name, contents, "video/mp4")},
                                 data={"language": language})
+
+    def test_local_viewer_accepts_the_forwarded_port(self):
+        for host in ("127.0.0.1:18000", "localhost:8000"):
+            with self.subTest(host=host):
+                headers = {"Host": host, "Origin": "http://" + host, "Sec-Fetch-Site": "same-origin"}
+                response = self.client.post("/predict", headers=headers, files={"video": ("clip.mp4", b"local")})
+                self.assertEqual(response.status_code, 200)
+                self.assertEqual(self.client.get(response.json()["video_url"], headers=headers).content, b"local")
+
+    def test_other_sites_cannot_start_jobs_or_read_a_video(self):
+        for headers in ({"Origin": "https://example.org"}, {"Origin": "http://127.0.0.1:9000"},
+                        {"Origin": "null"}, {"Sec-Fetch-Site": "cross-site"}, {"Sec-Fetch-Site": "same-site"}):
+            with self.subTest(headers=headers):
+                response = self.client.post("/predict", headers=headers, files={"video": ("clip.mp4", b"video")})
+                self.assertEqual(response.status_code, 403)
+        self.assertFalse(server.jobs)
+        self.assertTrue(self.requests.empty())
+        path = self.upload(b"local").json()["video_url"]
+        self.assertEqual(self.client.get(path, headers={"Sec-Fetch-Site": "cross-site"}).status_code, 403)
+        self.assertEqual(self.client.get(path).content, b"local")
+
+    def test_viewer_only_serves_loopback_hosts(self):
+        response = self.client.get("/openapi.json", headers={"Host": "example.org"})
+        self.assertEqual(response.status_code, 400)
 
     def test_two_jobs_keep_their_original_video_until_expiry(self):
         first = self.upload(b"first").json()
