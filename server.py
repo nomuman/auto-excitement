@@ -113,8 +113,12 @@ def _normalize_video(video_path: Path) -> Path:
     """Re-encode HEVC/Dolby Vision/iPhone MOV to H.264+AAC MP4 so moviepy can read it."""
     out = video_path.with_suffix(".norm.mp4")
     cmd = [
-        state["ffmpeg"], "-loglevel", "error", "-y",
+        state["ffmpeg"], "-nostdin", "-loglevel", "error", "-y",
+        "-abort_on", "empty_output_stream",
+        "-protocol_whitelist", "file",
+        "-format_whitelist", "mov,matroska,webm,avi,mpeg,mpegts,mpegvideo",
         "-i", str(video_path),
+        "-map", "0:V:0", "-map", "0:a:0?",
         "-c:v", "libx264", "-preset", "fast", "-crf", "23",
         "-c:a", "aac", "-b:a", "128k",
         "-map_metadata", "-1", "-map_chapters", "-1",
@@ -123,9 +127,9 @@ def _normalize_video(video_path: Path) -> Path:
         str(out),
     ]
     subprocess.run(cmd, check=True, capture_output=True)
-    if out.exists() and out.stat().st_size > 0:
-        return out
-    return video_path
+    if not out.is_file() or not out.stat().st_size:
+        raise ValueError("Video conversion produced no output")
+    return out
 
 
 def _patch_video_extractor_autocast() -> None:
@@ -468,9 +472,7 @@ def _run_job(job_id: str, video_path: Path, language: str = "english") -> None:
         sys.stderr = tee
         try:
             job.q.put({"type": "progress", "phase": "Normalizing video", "percent": 0})
-            norm_path = _normalize_video(video_path)
-            if norm_path != video_path:
-                video_path = norm_path
+            video_path = _normalize_video(video_path)
             job.q.put({"type": "progress", "phase": "Normalizing video", "percent": 100})
 
             job.q.put({"type": "log", "message": f"Building events (lang={language}) ..."})
@@ -491,8 +493,7 @@ def _run_job(job_id: str, video_path: Path, language: str = "english") -> None:
             job.q.put({"type": "progress", "phase": "Saving predictions", "percent": 50})
             res.update(_save_preds_binary(job_id, preds))
             res["mesh_url"] = state["mesh_url"]
-            if video_path != job.video:
-                res["preview_url"] = f"/jobs/{job_id}/preview"
+            res["preview_url"] = f"/jobs/{job_id}/preview"
             job.q.put({"type": "progress", "phase": "Saving predictions", "percent": 100})
             res["elapsed_sec"] = round(time.time() - started, 2)
             job.result = res

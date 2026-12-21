@@ -8,7 +8,7 @@ from tempfile import TemporaryDirectory
 import threading
 from types import SimpleNamespace
 import unittest
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 from fastapi.testclient import TestClient
 
@@ -167,6 +167,39 @@ class UploadTest(unittest.TestCase):
         server.remove_expired(float("inf"))
         self.assertFalse(path.parent.exists())
         self.assertEqual(self.client.get(f"/events/{job_id}").status_code, 404)
+
+    def test_missing_normalized_output_never_reaches_the_model(self):
+        self.upload(b"clip")
+        job_id, path, _ = self.requests.get(timeout=5)
+        model = Mock()
+        with patch.dict(server.state, lock=threading.Lock(), ffmpeg="ffmpeg", model=model), \
+                patch.object(server.subprocess, "run"), self.assertLogs(server.log, "ERROR"):
+            run_job(job_id, path)
+        model.get_events_dataframe.assert_not_called()
+        self.assertTrue(server.jobs[job_id].error)
+        self.assertEqual(self.client.get(f"/jobs/{job_id}/preview").status_code, 404)
+
+    @unittest.skipUnless(shutil.which("ffmpeg"), "ffmpeg required")
+    def test_audio_only_mp4_is_rejected_before_inference(self):
+        source = self.root / "audio.mp4"
+        ffmpeg = shutil.which("ffmpeg")
+        subprocess.run([ffmpeg, "-loglevel", "error", "-f", "lavfi", "-i",
+                        "sine=duration=0.3", "-c:a", "aac", str(source)], check=True, timeout=30)
+        with patch.dict(server.state, ffmpeg=ffmpeg), self.assertRaises(subprocess.CalledProcessError):
+            server._normalize_video(source)
+
+    @unittest.skipUnless(shutil.which("ffmpeg"), "ffmpeg required")
+    def test_silent_video_is_normalized_without_source_metadata(self):
+        source = self.root / "silent.mov"
+        ffmpeg = shutil.which("ffmpeg")
+        subprocess.run([ffmpeg, "-loglevel", "error", "-f", "lavfi", "-i",
+                        "color=s=160x80:d=0.3", "-metadata", "title=Camera Sample",
+                        "-c:v", "libx264", str(source)], check=True, timeout=30)
+        self.assertIn(b"Camera Sample", source.read_bytes())
+        with patch.dict(server.state, ffmpeg=ffmpeg):
+            output = server._normalize_video(source)
+        self.assertGreater(output.stat().st_size, 0)
+        self.assertNotIn(b"Camera Sample", output.read_bytes())
 
     def test_processing_error_does_not_return_local_paths(self):
         self.upload(b"clip")
