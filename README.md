@@ -9,9 +9,9 @@
 ## 18秒の見本で試す
 
 1. リポジトリをダウンロードして展開し、[static/index.html](static/index.html) をブラウザで開きます。
-2. 「残す区間を再生」を押すと、列車が鉄橋を渡る場面から3区間、合計11秒が流れます。見本のスコアは架空です。
-3. 下限を動かして、緑の部分がどう変わるかを見ます。「最短の長さ」を増やすと、短い区間を除けます。
-4. 「区間ごとに選ぶ」で真ん中の4.25秒を再生し、「残す」を外します。「残す区間を再生」を押すと、最初の3.75秒と最後の3秒が続けて流れます。
+2. 「選択部分を再生」を押すと、列車が鉄橋を渡る場面から3区間、合計11秒が流れます。見本のスコアは架空です。
+3. 下限を動かして、緑の部分がどう変わるかを見ます。「最短時間」を増やすと、短い区間を除けます。
+4. 「区間を選ぶ」で真ん中の4.25秒を再生し、「残す」を外します。「選択部分を再生」を押すと、最初の3.75秒と最後の3秒が続けて流れます。
 5. 「書き出す」から、選んだ区間の開始・終了時刻を JSON で保存できます。
 
 下限や長さを動かしても、開始と終了が同じ区間はチェックの状態を覚えています。「リセット」で初期状態に戻せます。
@@ -31,11 +31,11 @@ python3 pack_demo.py > auto-excitement.html
 
 「動画を選ぶ」から音声付きのファイルを開きます。ブラウザで映像か音声を読み取れない場合は、H.264 と AAC の MP4 を試してください。音のない区間は音量の下限を下げても選ばれません。
 
-「書き出す」で FFmpeg コマンドをコピーするか、`keep.sh` を保存します。元動画を `input.mp4` という名前で同じフォルダにコピーし、FFmpeg を使える環境で `sh keep.sh` を実行すると、選んだ部分をつないだ `output_kept.mp4` ができます。同名ファイルがあれば停止します。映像のフレーム境界によって実際の長さにわずかな差が出ます。
+「書き出す」→「MP4を作る（FFmpeg）」でコマンドをコピーするか、`keep.sh` を保存します。元動画を `input.mp4` という名前で同じフォルダにコピーし、FFmpeg を使える環境で `sh keep.sh` を実行すると、選んだ部分をつないだ `output_kept.mp4` ができます。同名ファイルがあれば停止します。映像のフレーム境界によって実際の長さにわずかな差が出ます。
 
 ## TRIBEv2 を使う場合
 
-予測値は同じ動画の中での変化を比べるための指標です。視聴者の感情や動画の優劣は判定できません。字幕、7つの脳ネットワーク、主成分を再生位置に合わせて見られます。脳表面の予測値は「3Dで見る」を押したときだけ読み込みます。描画には WebGL 2 が必要です。
+予測値は同じ動画の中での変化を比べるための指標です。視聴者の感情や動画の優劣は判定できません。「場面から探す」で字幕を選ぶと、文の先頭に移動します。再生位置に合わせて7つの脳ネットワークと主成分も確認できます。脳表面の予測値は「3Dで見る」を押したときだけ読み込みます。描画には WebGL 2 が必要です。
 
 - `127.0.0.1` または `localhost` で開きます。別のサイトやポートからのブラウザ送信は受け付けません。ユーザー認証はないため、共有マシンで機密の動画を扱わないでください。
 - 送信用のファイル名は固定しますが、動画に含まれる撮影情報はサーバーに届きます。送信後に画面を閉じても処理は続きます。
@@ -45,32 +45,34 @@ python3 pack_demo.py > auto-excitement.html
 
 ### 起動の準備
 
-音量で選ぶ場合は、この手順を省けます。
-
-GPU で解析する場合は専用の環境を用意し、出所の分かる動画だけを使ってください。[TRIBEv2 の指定](https://github.com/facebookresearch/tribev2/blob/af58661791a351a448a489042a28f6c37e1c14b7/pyproject.toml) と [MoviePy の指定](https://pypi.org/pypi/moviepy/2.2.1/json) で更新できない依存があります。Linux と Python 3.11 で確認した構成では、[PyTorch 2.6.0](https://pypi.org/pypi/torch/2.6.0/json)、[Pillow 11.3.0](https://pypi.org/pypi/pillow/11.3.0/json)、[orjson 3.13.0](https://pypi.org/pypi/orjson/3.13.0/json) に PyPI のセキュリティ情報があります。導入前に各ページの `vulnerabilities` を確認してください。
-
-Python 3.11、FFmpeg、uv、WhisperX と GPU 環境を用意します。[Compute Engine を使う場合の接続手順](GCP_SETUP_GUIDE.md) もあります。
+サーバーを使う場合だけ、Git、patch、FFmpeg、uv、Python 3.11 の最新パッチ版と、C コンパイラ、Python・JPEG・zlib の開発用ヘッダーを用意します。GPU 環境の例は [Compute Engine の手順](GCP_SETUP_GUIDE.md) にあります。出所の分かる動画で試してください。
 
 ```sh
 git clone https://github.com/nomuman/auto-excitement.git
 cd auto-excitement
-git clone https://github.com/facebookresearch/tribev2.git tribev2-src
-git -C tribev2-src checkout --detach af58661791a351a448a489042a28f6c37e1c14b7
-python3.11 -m venv venv
-source venv/bin/activate
-python -m pip install -r requirements-model.txt
-python -m pip check
-patches/apply.sh
+uv venv --python 3.11 .venv
+source .venv/bin/activate
+python patches/install.py
+python smoke_stack.py
+```
+
+既存の環境と別の、新しい仮想環境を使ってください。[インストーラー](patches/install.py) は TRIBEv2、neuralset、exca の配布物をハッシュで照合し、一時フォルダで変更を適用してからインストールします。`requirements-model.txt` だけでは、この3つのローカル版を取得できません。
+
+- 画像処理は PyTorch 2.16.0、torchvision 0.29.2、[Pillow の修正](https://github.com/advisories/GHSA-rr9w-vmjp-9cg9)を含む開発版と [MoviePy の固定リビジョン](https://github.com/Zulko/moviepy/commit/97316f37f6a8d3843abfb53eba8f3bb0ea46a008) を使います。
+- exca のキャッシュには Python 標準の `json` を使います。`orjson` の追加は不要です。
+- 音声認識は同じ仮想環境の Whisper large-v3 で実行します。以前の WhisperX の時刻とはずれる場合があります。字幕キャッシュは言語と翻訳の有無で分けます。
+
+`smoke_stack.py` は見本の動画、画像変換、キャッシュ、字幕の時刻処理を確認します。モデルの重みは読み込みません。GPU での推論は別途確認してください。
+
+英語と日本語の英訳には `en_core_web_lg`、日本語のまま解析するには `ja_core_news_lg` を使います。必要な言語モデルとアトラスを準備します。
+
+```sh
+python -m spacy download en_core_web_lg
+python -m spacy download ja_core_news_lg
 python build_atlas.py
 ```
 
-`patches/apply.sh` は手元の TRIBEv2 と仮想環境内の neuralset の両方を確認してから、日本語対応の差分を適用します。日本語モードを使う場合は、追加で次を実行します。
-
-```sh
-python -m spacy download ja_core_news_lg
-```
-
-PyTorch のバージョンは TRIBEv2 の指定に従います。GPU を使う前に、[CUDA が有効か確認](GCP_SETUP_GUIDE.md)してください。モデルやアトラスの取得には外部通信とディスク容量が必要です。
+初回はモデルの取得にも通信と空き容量が必要です。Whisper の重みだけで約3.1 GBあります。
 
 ### サーバーの起動
 
@@ -78,7 +80,7 @@ PyTorch のバージョンは TRIBEv2 の指定に従います。GPU を使う�
 python server.py
 ```
 
-`http://127.0.0.1:8000` を開き、「動画を選ぶ」から「TRIBEv2 で予測する」を選択します。日本語を英訳するモードでは、字幕は英訳と区間単位の時刻を表示します。
+`http://127.0.0.1:8000` を開き、「動画を選ぶ」から「TRIBEv2 で予測する」を選択します。日本語の英訳では、発話区間の長さを訳文の単語数で割って表示時刻を推定します。
 
 ## テスト
 
@@ -110,7 +112,7 @@ NODE_PATH="$PWD/.local/node_modules" node tests/check_review.cjs
 | [timeline.js](static/timeline.js)・[surface.js](static/surface.js) | 時系列と脳表面の描画 |
 | [scene.mp4](static/scene.mp4)・[scene.js](static/scene.js) | このデモ用に描いたアニメーション、合成音と架空の指標 |
 | [build_atlas.py](build_atlas.py) | 脳ネットワークのアトラス生成 |
-| [patches](patches) | TRIBEv2・neuralset向けの変更 |
+| [patches](patches) | 予測環境のインストールと3つの差分 |
 | [smoke_predict.py](smoke_predict.py) | 単体の推論確認用スクリプト |
 
 元READMEはコードをMITとしていますが、このリポジトリにはLICENSEファイルがありません。再配布時は上流の著作権表示と利用条件を確認してください。TRIBEv2とアトラスも、それぞれの利用条件・引用条件に従います。

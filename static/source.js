@@ -1,19 +1,19 @@
 const Source = (() => {
   class UserError extends Error {}
   const phases = {
-    "Normalizing video": "動画を変換しています",
-    "Extract audio": "音声を取り出しています",
-    "Extracting words": "文字起こしをしています",
-    "Add context": "文脈を読み取っています",
-    "Computing word embeddings": "言葉を処理しています",
-    "Loading weights": "モデルを準備しています",
-    "Encoding video": "映像を処理しています",
-    "Building dataloader": "入力を準備しています",
-    Predicting: "予測しています",
-    Reducing: "予測値を集計しています",
-    "Extracting thumbnails": "場面を抽出しています",
-    "Decoding audio waveform": "波形を作っています",
-    "Saving predictions": "結果を準備しています",
+    "Normalizing video": "動画を変換中",
+    "Extract audio": "音声を抽出中",
+    "Extracting words": "文字起こし中",
+    "Add context": "文脈を解析中",
+    "Computing word embeddings": "言葉を処理中",
+    "Loading weights": "モデルを準備中",
+    "Encoding video": "映像を処理中",
+    "Building dataloader": "入力を準備中",
+    Predicting: "予測中",
+    Reducing: "予測値を集計中",
+    "Extracting thumbnails": "場面を抽出中",
+    "Decoding audio waveform": "波形を作成中",
+    "Saving predictions": "結果を準備中",
   };
 
   function media(url, signal) {
@@ -44,10 +44,10 @@ const Source = (() => {
     if (file.size > 120000000) throw new UserError("120 MB 以内の動画を選んでください。");
     const url = URL.createObjectURL(file);
     try {
-      progress("動画の長さを確認しています");
+      progress("動画の長さを確認中");
       const duration = await media(url, signal);
       if (duration > 180) throw new UserError("3分以内の動画を選んでください。");
-      progress("端末内で音量を調べています");
+      progress("端末内で音量を測定中");
       const bytes = await file.arrayBuffer();
       signal.throwIfAborted();
       const buffer = await new OfflineAudioContext(1, 1, 16000).decodeAudioData(bytes).catch(() => null);
@@ -83,7 +83,7 @@ const Source = (() => {
           fail();
           return;
         }
-        if (item.type === "progress") progress(phases[item.phase] || "処理しています", item.percent);
+        if (item.type === "progress") progress(phases[item.phase] || "処理中", item.percent);
       };
       stream.addEventListener("result", (event) => {
         try {
@@ -105,16 +105,16 @@ const Source = (() => {
     const suffix = file.name.split(".").pop().toLowerCase();
     body.append("video", file, "input." + suffix);
     body.append("language", language);
-    progress("動画を送信しています");
+    progress("動画を送信中");
     const response = await fetch("/predict", { method: "POST", body, signal, redirect: "error" });
     if (response.status === 403)
-      throw new UserError("送信が拒否されました。サーバーのページを開き直してください。音量で選ぶ場合は送信不要です。");
+      throw new UserError("送信が拒否されました。サーバーのページを開き直してください。");
     if (!response.ok) throw new UserError("送信できません。動画形式とサーバーの状態を確認してください。");
     const { job_id: id } = await response.json();
     if (!/^[0-9a-f]{32}$/.test(id))
       throw new UserError("処理番号を取得できません。サーバーの状態を確認してください。");
     signal.throwIfAborted();
-    progress("サーバーで処理を待っています");
+    progress("サーバーの応答待ち");
     const data = await events(id, progress, signal);
     signal.throwIfAborted();
     const root = "/jobs/" + id + "/";

@@ -368,11 +368,12 @@ input[type="range"]:hover::-webkit-slider-thumb {
   font-variant-numeric: tabular-nums;
   letter-spacing: -0.04em;
 }
-#length,
 .ticks {
   color: var(--muted);
 }
 #length {
+  color: var(--muted);
+  display: none;
   margin-left: 0.22rem;
   font-size: 0.92rem;
 }
@@ -576,10 +577,6 @@ output {
 #keptList {
   margin-top: 0.6rem;
 }
-#keptList p {
-  font-size: 0.88rem;
-  color: var(--muted);
-}
 #ranges {
   max-height: 14rem;
   overflow: auto;
@@ -634,7 +631,9 @@ output {
   border-width: 0 0.18rem;
 }
 #ranges small {
-  font: 0.82rem/1.4 system-ui, sans-serif;
+  font:
+    0.82rem/1.4 system-ui,
+    sans-serif;
   color: var(--mint);
 }
 .workspace:has(#keptList[open]) .monitor:not(:fullscreen) {
@@ -704,6 +703,13 @@ dialog {
   border-radius: 14px;
   padding: 1.35rem 1.8rem 1.86rem;
   border: 1px solid #495359;
+}
+dialog details {
+  margin-top: 1rem;
+  border-top: 1px solid var(--rule);
+}
+dialog summary {
+  padding: 0.9rem 0 0.35rem;
 }
 dialog::backdrop {
   background: rgba(3, 8, 10, 0.78);
@@ -1051,6 +1057,9 @@ html:has(dialog[open]) {
   }
 }
 @media (max-width: 385px) {
+  #length {
+    display: inline;
+  }
   .wrap {
     width: calc(100% - 1.36rem);
   }

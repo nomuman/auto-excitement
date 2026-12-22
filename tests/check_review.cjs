@@ -45,6 +45,10 @@ for (const engine of [chromium, webkit]) {
     const summary = await page.locator("#count").innerText();
     assert.match(summary, /^2 /);
     await page.locator("#export").click();
+    assert.equal(await page.locator("#downloadJson").isVisible(), true);
+    assert.equal(await page.locator("#ffmpegCmd").isVisible(), false);
+    await page.locator("#videoExport summary").press("Enter");
+    assert.equal(await page.locator("#ffmpegCmd").isVisible(), true);
     assert.equal(await page.locator("#exampleDownload").isVisible(), false);
     assert.match(await page.locator("#sourceNote").innerText(), /scene\.mp4/);
     const event = page.waitForEvent("download");
@@ -52,6 +56,9 @@ for (const engine of [chromium, webkit]) {
     const file = await event;
     const result = JSON.parse(await readFile(await file.path(), "utf8"));
     assert.deepEqual(result.intervals, [{ start: 0, end: 3.75 }, { start: 14, end: 17 }]);
+    await page.keyboard.press("Escape");
+    await page.locator("#export").click();
+    assert.equal(await page.locator("#ffmpegCmd").isVisible(), false);
     await page.keyboard.press("Escape");
     await include.first().uncheck();
     await page.locator("#previewCut").click();

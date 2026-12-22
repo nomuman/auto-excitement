@@ -256,7 +256,7 @@ function makeSurface(data) {
       button.hidden = true;
       controls();
       draw();
-      status.textContent = "暖色は下限以上の予測値です。ドラッグで回転し、ホイールで拡大・縮小できます。";
+      status.textContent = "暖色は下限以上の値です。ドラッグで回転、ホイールで拡大・縮小。";
     } catch {
       if (signal.aborted) return;
       status.textContent = "表示できません。WebGL 2 の対応状況とデータの有効期限を確認してください。";
@@ -267,7 +267,7 @@ function makeSurface(data) {
   button.hidden = button.disabled = false;
   el("limit").value = 0.6;
   el("cutoff").value = "0.60";
-  status.textContent = "表示すると予測データを読み込みます。WebGL 2 が必要です。";
+  status.textContent = "3D表示には WebGL 2 が必要です。";
   on(button, "click", load);
   return {
     frame(index) {

@@ -45,7 +45,7 @@
     reviewing = next;
     reviewing?.button.setAttribute("aria-pressed", "true");
     const combined = reviewing?.button === preview;
-    const label = combined ? "区間再生を停止" : "残す区間を再生";
+    const label = combined ? "再生を停止" : "選択部分を再生";
     symbol("previewCut", combined ? "pause" : "play", label);
     preview.querySelector("span").textContent = label;
   }
@@ -203,7 +203,8 @@
     frames.replaceChildren();
     words.replaceChildren();
     frames.hidden = !data.thumbs?.length;
-    words.hidden = !data.words?.length;
+    const labels = data.captions?.length ? data.captions : data.words || [];
+    words.hidden = !labels.length;
     byId("notes").hidden = frames.hidden && words.hidden;
     for (const [i, frame] of (data.thumbs || []).entries()) {
       const img = new Image();
@@ -217,7 +218,7 @@
       const node = marker(frames, t, data.thumbs[i + 1]?.t ?? clip.duration, [img, clock(t)]);
       node.setAttribute("aria-label", clock(t) + " に移動");
     }
-    for (const word of data.words || []) {
+    for (const word of labels) {
       if (!Number.isFinite(word.t) || !Number.isFinite(word.d) || typeof word.text !== "string") continue;
       const time = document.createElement("time");
       time.textContent = clock(Math.max(0, word.t));
@@ -288,10 +289,10 @@
     const empty = byId("empty");
     empty.hidden = !!ranges.length;
     if (ranges.length) return;
-    if (choices.length) empty.textContent = "残したい区間にチェックを入れてください。";
+    if (choices.length) empty.textContent = "残す区間を選んでください。";
     else if (clip.kind === "local" && clip.data.levels.every((value) => value < -70))
-      empty.textContent = "音量が小さすぎるため、区間を選べません。";
-    else empty.textContent = "下限を下げるか、最短の長さを短くしてください。";
+      empty.textContent = "音のある区間がありません。";
+    else empty.textContent = "下限か最短時間を下げてください。";
   }
 
   function ticks(name, first, middle, last) {
@@ -328,11 +329,7 @@
     problem();
     byId("sample").hidden = sample;
     byId("title").textContent = sample ? "海辺を走る列車" : "選択した動画";
-    byId("mode").textContent = sample
-      ? "サンプル · スコアは架空です"
-      : local
-        ? "音量 · 端末内で処理"
-        : "TRIBEv2 · モデルによる予測値";
+    byId("mode").textContent = sample ? "見本 · 架空のスコア" : local ? "音量 · 端末内" : "TRIBEv2 · 予測値";
     video.setAttribute("aria-label", sample ? "海辺を走る列車。音声は走行音と汽笛です。" : "選択した動画");
     if (sample) video.poster = poster;
     else video.removeAttribute("poster");
@@ -382,6 +379,7 @@
   function exportCuts() {
     if (!ranges.length) return;
     const sample = clip.kind === "sample";
+    byId("videoExport").open = false;
     const result = {
       mode: clip.kind,
       metric: clip.kind === "local" ? "rms_dbfs" : "excitement",
@@ -391,16 +389,16 @@
     };
     const script = Cuts.command(ranges);
     byId("description").textContent =
-      (sample ? "サンプル映像の " : "") + ranges.length + " 区間、計 " + byId("kept").textContent + " 秒";
+      (sample ? "見本 · " : "") + ranges.length + " 区間、計 " + byId("kept").textContent + " 秒";
     const useFile = sample && movie.protocol === "file:";
     movie.hidden = !sample || useFile;
     const note = byId("sourceNote");
     if (useFile) {
-      note.textContent = "index.html と同じ場所にある scene.mp4 を input.mp4 という名前でコピーしてください。";
+      note.textContent = "scene.mp4 を input.mp4 としてコピーします。";
     } else {
       note.textContent = sample
-        ? "見本の動画を input.mp4 として保存してください。"
-        : "選んだ動画を input.mp4 という名前でコピーしてください。";
+        ? "見本を input.mp4 として保存します。"
+        : "元の動画を input.mp4 としてコピーします。";
     }
     byId("ffmpegCmd").textContent = script;
     byId("downloadFfmpeg").onclick = () =>
@@ -414,7 +412,7 @@
         await navigator.clipboard.writeText(script);
         status.textContent = "コマンドをコピーしました。";
       } catch {
-        status.textContent = "コピーできません。上のコマンドを選択するか、ファイルを保存してください。";
+        status.textContent = "コピーできません。手動で選ぶか、.sh を保存してください。";
       }
     };
     openDialog("exportDialog");
@@ -455,15 +453,19 @@
     }
     function method() {
       byId("languages").hidden = !server.checked;
-      run.textContent = local.checked ? "端末内で開く" : "動画を送信して予測する";
+      if (enabled) {
+        byId("localHint").hidden = server.checked;
+        byId("serverHint").hidden = !server.checked;
+      }
+      run.textContent = local.checked ? "端末内で開く" : "動画を送信して予測";
       status.textContent = "";
     }
     function setFile(value) {
       file = value;
-      byId("filename").textContent = file?.name || "ファイルを選択、またはここにドロップ";
+      byId("filename").textContent = file?.name || "ファイルを選ぶかドロップ";
       byId("filesize").textContent = file
         ? (file.size / 1000000).toFixed(2) + " MB · 変更する"
-        : "映像と音声を含む動画を選んでください。";
+        : "音声付きの動画";
       status.textContent = "";
     }
     input.onchange = () => setFile(input.files[0]);
@@ -496,7 +498,7 @@
     run.onclick = async () => {
       if (request) return;
       if (!file?.size || !/\.(mp4|mov|m4v|webm|mkv|avi|mpg|mpeg|3gp|ts)$/i.test(file.name)) {
-        status.textContent = "映像と音声を含む MP4 などの動画を選んでください。";
+        status.textContent = "MP4 などの動画を選んでください。";
         status.className = "error";
         return;
       }

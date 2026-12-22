@@ -1,17 +1,50 @@
+--- a/pyproject.toml
++++ b/pyproject.toml
+@@ -7,5 +7,5 @@
+ license-files = ["LICENSE"]
+ requires-python = ">=3.10"
+-version = "0.0.2"
++version = "0.0.2+viewer"
+
+ dependencies = [
 --- a/neuralset/utils.py
 +++ b/neuralset/utils.py
-@@ -378,12 +378,14 @@
-             "en": "english",
-             "fr": "french",
+@@ -380,4 +380,5 @@
              "es": "spanish",
              "zh": "chinese",
 +            "ja": "japanese",
          }
          language = _iso_to_lang.get(language, language)
-         defaults = dict(
-             english="en_core_web_lg",
-             french="fr_core_news_lg",
+@@ -387,4 +388,5 @@
              spanish="es_core_news_lg",
              chinese="zh_core_web_lg",
 +            japanese="ja_core_news_lg",
          )
+         if language not in defaults:
+--- a/neuralset/events/transforms/text.py
++++ b/neuralset/events/transforms/text.py
+@@ -61,8 +61,11 @@
+             ), f"Several languages found in the same timeline: {languages}"
+             language = languages[0]
+-            text = " ".join(words.text.values)
+-            doc = parse_text(text, language)
+-            sentences = [sent.text.capitalize().rstrip(".") for sent in doc.sents]
+-            punctuated_text = ". ".join(sentences)
++            if language in ("ja", "japanese"):
++                punctuated_text = "".join(words.text.values)
++            else:
++                text = " ".join(words.text.values)
++                doc = parse_text(text, language)
++                sentences = [sent.text.capitalize().rstrip(".") for sent in doc.sents]
++                punctuated_text = ". ".join(sentences)
+
+             text_event = words.iloc[0].to_dict()
+--- a/neuralset/events/transforms/audio.py
++++ b/neuralset/events/transforms/audio.py
+@@ -38,5 +38,5 @@
+         events_to_add = []
+         for video_event in tqdm(
+-            video_events.itertuples(),
++            video_events.itertuples(index=False),
+             total=len(video_events),
+             desc="Extract audio from video events",

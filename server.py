@@ -133,8 +133,7 @@ def _normalize_video(video_path: Path) -> Path:
 
 
 def _patch_video_extractor_autocast() -> None:
-    """Wrap neuralset's HuggingFace video extractor in CUDA fp16 autocast for ~1.5x speedup
-    on V-JEPA2-ViT-g without changing model weights. Outputs auto-cast back to fp32."""
+    """Use mixed precision for the video extractor on CUDA."""
     import torch as _torch
     from neuralset.extractors import video as _ns_video
 
@@ -404,21 +403,24 @@ def _audio_envelope(video_path: Path, n_bins: int = 1500) -> list[float]:
     return (env / peak).tolist()
 
 
-def _words_from_events(df) -> list[dict]:
-    out: list[dict] = []
-    if "type" not in df.columns:
-        return out
-    rows = df[df["type"] == "Word"]
-    for r in rows.itertuples():
-        text = getattr(r, "text", "") or ""
-        try:
-            t = float(r.start)
-            d = float(r.duration)
-        except Exception:
+def _timed_text(df, kind: str) -> list[dict]:
+    if not {"type", "start", "duration", "text"}.issubset(df.columns):
+        return []
+    out = []
+    for row in df[df["type"] == kind].itertuples():
+        if not isinstance(row.text, str) or not row.text.strip():
             continue
-        out.append({"t": t, "d": d, "text": str(text)})
+        try:
+            start, duration = float(row.start), float(row.duration)
+        except (TypeError, ValueError):
+            continue
+        end = start + duration
+        if not np.isfinite(start) or not np.isfinite(end):
+            continue
+        start = max(0.0, start)
+        if end > start:
+            out.append({"t": start, "d": end - start, "text": row.text.strip()})
     return out
-
 
 def _save_preds_binary(job_id: str, preds: np.ndarray) -> dict:
     """Persist (T, V) predictions as a float16 blob in [0,1] (robust-normalised) so the
@@ -478,7 +480,8 @@ def _run_job(job_id: str, video_path: Path, language: str = "english") -> None:
             job.q.put({"type": "log", "message": f"Building events (lang={language}) ..."})
             df = state["model"].get_events_dataframe(video_path=str(video_path), language=language)
             job.q.put({"type": "log", "message": f"Events built: {len(df)} rows"})
-            words = _words_from_events(df)
+            words = _timed_text(df, "Word")
+            captions = _timed_text(df, "Sentence")
             job.q.put({"type": "log", "message": f"Words: {len(words)}"})
             preds, segments = state["model"].predict(events=df, verbose=False)
             tee.flush()
@@ -489,6 +492,7 @@ def _run_job(job_id: str, video_path: Path, language: str = "english") -> None:
             job.q.put({"type": "progress", "phase": "Decoding audio waveform", "percent": 50})
             res["waveform"] = _audio_envelope(video_path)
             res["words"] = words
+            res["captions"] = captions
             job.q.put({"type": "progress", "phase": "Decoding audio waveform", "percent": 100})
             job.q.put({"type": "progress", "phase": "Saving predictions", "percent": 50})
             res.update(_save_preds_binary(job_id, preds))
