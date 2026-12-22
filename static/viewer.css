@@ -192,7 +192,9 @@ header {
   margin-inline: auto;
 }
 header .wrap {
+  flex-wrap: wrap;
   min-height: 78px;
+  padding-block: 0.5rem;
 }
 .hrow,
 .summary,
@@ -201,9 +203,11 @@ header .wrap {
   gap: 0.6rem;
 }
 nav {
+  margin-left: auto;
   gap: 1.35rem;
 }
 main {
+  container-type: inline-size;
   padding-bottom: 4rem;
 }
 .title {
@@ -212,6 +216,8 @@ main {
   margin: 1.8rem 0 1.24rem;
 }
 .title h2 {
+  overflow-wrap: anywhere;
+  text-wrap: balance;
   font-size: 1.57rem;
   letter-spacing: 0.005em;
 }
@@ -238,6 +244,7 @@ main {
   gap: 1.35rem;
 }
 .monitor {
+  container-type: inline-size;
   background: #070b0d;
   position: relative;
   border-radius: 14px;
@@ -329,6 +336,7 @@ input[type="range"]:hover::-webkit-slider-thumb {
   box-shadow: 0 0 0 5px #8de7be30;
 }
 #seek {
+  min-width: 44px;
   flex: 1;
   margin-inline: 0.75rem 0.18rem;
   --mint: #edf6f6;
@@ -342,6 +350,7 @@ input[type="range"]:hover::-webkit-slider-thumb {
   height: 4px;
 }
 .editor {
+  container-type: inline-size;
   padding: 1.25rem clamp(20px, 2.3vw, 34px) 1.9rem;
   display: flex;
   flex-direction: column;
@@ -372,6 +381,7 @@ input[type="range"]:hover::-webkit-slider-thumb {
   color: var(--muted);
 }
 #length {
+  white-space: nowrap;
   color: var(--muted);
   display: none;
   margin-left: 0.22rem;
@@ -419,9 +429,15 @@ output {
   margin-top: 0.9rem;
 }
 .actions button {
+  white-space: normal;
+  max-width: 100%;
+  overflow-wrap: anywhere;
   min-height: 46px;
   padding: 0.72rem 0.85rem;
   flex: auto;
+}
+.actions button.primary span {
+  text-wrap: balance;
 }
 .actions button.primary {
   flex: 2 0 auto;
@@ -608,7 +624,10 @@ output {
 #ranges button {
   flex: 1;
   display: grid;
-  grid-template-columns: auto 1fr;
+  grid-template-columns: auto minmax(0, 1fr);
+  min-width: 0;
+  white-space: normal;
+  overflow-wrap: anywhere;
   column-gap: 0.72rem;
   row-gap: 0;
   text-align: left;
@@ -695,6 +714,7 @@ summary {
   cursor: pointer;
 }
 dialog {
+  overflow-wrap: anywhere;
   color: var(--ink);
   width: min(560px, 93vw);
   max-height: 90dvh;
@@ -824,6 +844,7 @@ fieldset label:has(:disabled) {
   display: none;
 }
 dialog > .primary {
+  white-space: normal;
   width: 100%;
   margin-top: 1rem;
 }
@@ -1091,6 +1112,57 @@ html:has(dialog[open]) {
   }
   .actions button:only-child {
     width: 100%;
+  }
+}
+@container (width < 48rem) {
+  .workspace {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+@container (width < 23.5rem) {
+  .monitor video {
+    height: calc(100% - 90px);
+  }
+  .transport {
+    display: grid;
+    grid-template-columns: 44px minmax(0, 1fr) 44px 44px;
+    height: 90px;
+    padding: 0 4px;
+    gap: 0;
+  }
+  .clock {
+    grid-row: 1;
+    grid-column: 1 / -1;
+    justify-content: center;
+  }
+  #seek {
+    width: 100%;
+    margin: 0;
+  }
+  .timeline-title {
+    flex-wrap: wrap;
+  }
+  #view,
+  #chart {
+    max-width: 100%;
+  }
+  #legend {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+@container (width < 17rem) {
+  .editor {
+    padding-inline: 4vw;
+  }
+  .editor .hrow,
+  .summary,
+  .ticks {
+    flex-wrap: wrap;
+    row-gap: 0.2rem;
+  }
+  #reset,
+  #count {
+    margin-left: auto;
   }
 }
 @media (forced-colors: active) {

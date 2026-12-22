@@ -6,6 +6,30 @@ const { pathToFileURL } = require("node:url");
 const { chromium, webkit } = require("playwright");
 
 for (const engine of [chromium, webkit]) {
+  test(`${engine.name()} keeps video controls reachable with large text`, async (t) => {
+    const browser = await engine.launch();
+    t.after(() => browser.close());
+    const page = await browser.newPage();
+    await page.goto(pathToFileURL(resolve("static/index.html")).href);
+    await page.locator("#seek").waitFor();
+    await page.evaluate(() => (document.documentElement.style.fontSize = "200%"));
+    for (const width of [926, 720, 390, 320]) {
+      await page.setViewportSize({ width, height: 650 });
+      for (const button of ["#openFile", "#seek", "#mute", "#fullscreen", "#export"]) {
+        const box = await page.locator(button).boundingBox();
+        assert.ok(box && box.width >= 40 && box.x >= 0 && box.x + box.width <= width + 1, button);
+      }
+      const visible = await page
+        .locator(".transport")
+        .evaluate((bar) => bar.scrollWidth <= bar.clientWidth + 1);
+      assert.ok(visible, `transport at ${width}px`);
+      assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1));
+    }
+    await page.locator("#openFile").click();
+    const dialog = page.locator("dialog[open]");
+    assert.ok(await dialog.evaluate((el) => el.scrollWidth <= el.clientWidth + 1));
+  });
+
   test(`${engine.name()} keeps only selected intervals in the offline export`, async (t) => {
     const browser = await engine.launch();
     t.after(() => browser.close());
