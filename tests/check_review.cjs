@@ -12,6 +12,10 @@ for (const engine of [chromium, webkit]) {
     const page = await browser.newPage();
     await page.goto(pathToFileURL(resolve("static/index.html")).href);
     await page.locator("#seek").waitFor();
+    const chart = page.locator("#chart");
+    assert.ok((await chart.boundingBox()).height >= 44, "chart selector");
+    await chart.selectOption("networks");
+    assert.equal(await chart.inputValue(), "networks");
     await page.evaluate(() => (document.documentElement.style.fontSize = "200%"));
     for (const width of [926, 720, 390, 320]) {
       await page.setViewportSize({ width, height: 650 });
@@ -79,7 +83,10 @@ for (const engine of [chromium, webkit]) {
     await page.locator("#downloadJson").click();
     const file = await event;
     const result = JSON.parse(await readFile(await file.path(), "utf8"));
-    assert.deepEqual(result.intervals, [{ start: 0, end: 3.75 }, { start: 14, end: 17 }]);
+    assert.deepEqual(result.intervals, [
+      { start: 0, end: 3.75 },
+      { start: 14, end: 17 },
+    ]);
     await page.keyboard.press("Escape");
     await page.locator("#export").click();
     assert.equal(await page.locator("#ffmpegCmd").isVisible(), false);
