@@ -6,7 +6,7 @@
 
 Google Cloud のプロジェクト、課金設定、利用するリージョンの GPU 割り当てを確認します。[GPU 搭載 VM](https://docs.cloud.google.com/compute/docs/gpus/create-vm-with-gpus) を作る際は、手元から SSH で接続できる構成にします。VM やネットワークの設定は組織の管理方針に合わせてください。
 
-- Linux、Python 3.11、NVIDIA ドライバ、CUDA 対応の PyTorch、FFmpeg と uv を使います。
+- Linux、Python 3.11、NVIDIA ドライバ、Git、patch、FFmpeg と uv を使います。Pillow のビルドには C コンパイラと Python・JPEG・zlib の開発用ヘッダーも必要です。Debian 系では `build-essential python3-dev libjpeg-dev zlib1g-dev` が目安です。
 - モデル、アトラス、依存ライブラリ、処理中の動画とキャッシュを置く容量が必要です。動画の長さやモデル設定で必要なメモリが変わります。
 - Spot VM は処理中に停止する可能性があります。再実行できる動画で使ってください。
 
@@ -14,10 +14,10 @@ Google Cloud のプロジェクト、課金設定、利用するリージョン�
 
 ## VM 側で起動する
 
-SSH で VM に入り、`nvidia-smi` と `ffmpeg -version` を確認します。[README の起動準備](README.md#起動の準備) に従ってリポジトリと依存関係を入れ、仮想環境内で次を実行します。
+SSH で VM に入り、`nvidia-smi` と `ffmpeg -version` を確認します。[README の起動準備](README.md#起動の準備) に従ってリポジトリと依存関係を入れ、仮想環境内で GPU が使えることを確認してからモデルを読み込みます。
 
 ```sh
-python -c "import torch; print(torch.__version__, torch.cuda.is_available())"
+python -c "import torch; print(torch.__version__, torch.version.cuda); assert torch.cuda.is_available()"
 python smoke_load.py
 python server.py
 ```

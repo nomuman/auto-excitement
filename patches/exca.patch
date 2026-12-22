@@ -1,0 +1,127 @@
+--- a/exca/cachedict/core.py
++++ b/exca/cachedict/core.py
+@@ -10,4 +10,5 @@
+ import contextlib
+ import dataclasses
++import json
+ import logging
+ import os
+@@ -19,6 +20,4 @@
+ from concurrent.futures import ThreadPoolExecutor
+ from pathlib import Path
+-
+-import orjson
+
+ from exca import utils
+@@ -400,6 +399,6 @@
+                     # Old format: metadata header
+                     try:
+-                        self._meta = orjson.loads(first[len(meta_tag) :])
+-                    except (orjson.JSONDecodeError, ValueError):
++                        self._meta = json.loads(first[len(meta_tag) :])
++                    except ValueError:
+                         return out  # metadata line being written, retry later
+                     last = len(first)
+@@ -424,6 +423,6 @@
+                     continue
+                 try:
+-                    info = orjson.loads(line)
+-                except (orjson.JSONDecodeError, ValueError):
++                    info = json.loads(line)
++                except ValueError:
+                     fail = line
+                     continue
+--- a/exca/cachedict/dumpcontext.py
++++ b/exca/cachedict/dumpcontext.py
+@@ -19,4 +19,5 @@
+ import hashlib
+ import inspect
++import json
+ import logging
+ import os
+@@ -28,6 +29,4 @@
+ from pathlib import Path
+
+-import orjson
+-
+ from exca.dumperloader import DumperLoader
+
+@@ -35,4 +34,21 @@
+
+ _UNSAFE_TABLE = {ord(char): "-" for char in "/\\\n\t "}
++
++
++def _check_json_keys(value: tp.Any) -> None:
++    if isinstance(value, dict):
++        for key, child in value.items():
++            if not isinstance(key, str):
++                raise TypeError("JSON keys must be strings")
++            _check_json_keys(child)
++    elif isinstance(value, (list, tuple)):
++        for child in value:
++            _check_json_keys(child)
++
++
++def json_bytes(value: tp.Any) -> bytes:
++    text = json.dumps(value, ensure_ascii=False, separators=(",", ":"), allow_nan=False)
++    _check_json_keys(value)
++    return text.encode("utf-8")
+
+
+@@ -308,5 +324,5 @@
+         info["#key"] = key
+         f, name = self.shared_file(self.INFO_SUFFIX)
+-        line = orjson.dumps(info)
++        line = json_bytes(info)
+         offset = f.tell()
+         f.write(line + b"\n")
+--- a/exca/cachedict/handlers.py
++++ b/exca/cachedict/handlers.py
+@@ -11,4 +11,5 @@
+ """
+
++import json
+ import pickle
+ import typing as tp
+@@ -16,10 +17,9 @@
+
+ import numpy as np
+-import orjson
+
+ from exca import utils
+
+ from .contiguous import ContiguousMemmap
+-from .dumpcontext import DumpContext
++from .dumpcontext import DumpContext, json_bytes
+
+
+@@ -468,6 +468,6 @@
+     def __dump_info__(cls, ctx: DumpContext, value: tp.Any) -> dict[str, tp.Any]:
+         try:
+-            raw = orjson.dumps(value)
+-        except (TypeError, orjson.JSONEncodeError) as e:
++            raw = json_bytes(value)
++        except (TypeError, ValueError) as e:
+             raise TypeError(
+                 f"Value of type {type(value).__name__} is not JSON-serializable. "
+@@ -490,5 +490,5 @@
+             f.seek(info["offset"])
+             raw = f.read(info["length"])
+-        return orjson.loads(raw)
++        return json.loads(raw)
+
+
+--- a/pyproject.toml
++++ b/pyproject.toml
+@@ -4,5 +4,5 @@
+ authors = [{name = "Meta FAIR"}]
+ requires-python = ">=3.11"
+-version = "0.5.20"
++version = "0.5.20+viewer"
+ description = "Execution and caching tool for python"
+
+@@ -12,5 +12,4 @@
+   "pydantic>=2.5.0",
+   "submitit>=1.5.1",
+-  "orjson",  # significantly faster than json
+ ]

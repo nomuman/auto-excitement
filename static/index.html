@@ -63,7 +63,7 @@
       <noscript>この編集画面では JavaScript を有効にしてください。</noscript>
       <div class="title">
         <h2 id="title">海辺を走る列車</h2>
-        <span id="mode">サンプル · スコアは架空です</span>
+        <span id="mode">見本 · 架空のスコア</span>
         <button id="sample" class="link" hidden>見本に戻る</button>
       </div>
       <p id="problem" role="alert" hidden></p>
@@ -116,21 +116,20 @@
           </div>
           <div class="adjust">
             <div class="hrow">
-              <label for="cutMinKeep">最短の長さ</label>
+              <label for="cutMinKeep">最短時間</label>
               <output for="cutMinKeep" id="minimum"></output>
             </div>
             <input type="range" id="cutMinKeep" min="0" max="10" step="0.25" value="1" />
             <div class="ticks" aria-hidden="true" id="seconds"></div>
           </div>
           <details id="keptList">
-            <summary>区間ごとに選ぶ</summary>
-            <p>時刻を押すと、その区間だけ再生します。チェックを外した区間も試せます。</p>
+            <summary>区間を選ぶ</summary>
             <div id="ranges"></div>
           </details>
           <p id="empty" role="status" hidden></p>
           <div class="actions">
             <button id="previewCut" class="primary" disabled>
-              <svg aria-hidden="true"><use href="#i-play" /></svg><span>残す区間を再生</span>
+              <svg aria-hidden="true"><use href="#i-play" /></svg><span>選択部分を再生</span>
             </button>
             <button id="export" disabled>
               <svg aria-hidden="true"><use href="#i-save" /></svg>書き出す
@@ -167,7 +166,7 @@
         <div class="key">
           <span class="swatch">残す区間</span><span id="lineKey">下限</span
           ><span class="position">再生位置</span>
-          <span id="signal">下の波形は音量です。</span>
+          <span id="signal">波形：音量</span>
         </div>
       </section>
       <section class="notes" id="notes" aria-labelledby="sceneTitle">
@@ -180,7 +179,7 @@
           <h2 id="surfaceTitle">脳表面の予測値</h2>
           <button id="loadSurface">3Dで見る</button>
         </div>
-        <p id="brainState" role="status">表示すると予測データを読み込みます。WebGL 2 が必要です。</p>
+        <p id="brainState" role="status">3D表示には WebGL 2 が必要です。</p>
         <div id="surface" hidden>
           <canvas
             id="mesh"
@@ -212,16 +211,23 @@
       <label class="drop" id="drop">
         <input id="file" type="file" accept=".mp4,.mov,.m4v,.webm,.mkv,.avi,.mpg,.mpeg,.3gp,.ts" />
         <svg aria-hidden="true"><use href="#i-file" /></svg>
-        <b id="filename">ファイルを選択、またはここにドロップ</b>
-        <span id="filesize">映像と音声を含む動画を選んでください。</span>
+        <b id="filename">ファイルを選ぶかドロップ</b>
+        <span id="filesize">音声付きの動画</span>
       </label>
       <fieldset>
         <legend>区間の選び方</legend>
-        <label><input type="radio" id="local" name="method" checked />音量で選ぶ<span>端末内</span></label>
-        <p id="localHint">この端末で音量を調べます。ファイルは送信しません。長さは3分、容量は120 MBまでです。</p>
-        <label><input type="radio" id="server" name="method" />TRIBEv2 で予測する<span>サーバー</span></label>
-        <p id="serverHint">
-          撮影情報を含む元の動画がこのサーバーに送信されます。処理後、アクセスがなくなると約1時間で動画と結果を削除します。モデルのキャッシュは残る場合があります。送信後に画面を閉じても処理は続きます。
+        <label
+          ><input type="radio" id="local" aria-describedby="localHint" name="method" checked />音量で選ぶ<span
+            >端末内</span
+          ></label
+        >
+        <p id="localHint">3分・120 MBまで。動画は送信しません。</p>
+        <label
+          ><input type="radio" id="server" aria-describedby="serverHint" name="method" />TRIBEv2
+          で予測する<span>サーバー</span></label
+        >
+        <p id="serverHint" hidden>
+          撮影情報を含む動画をこのサーバーに送信します。画面を閉じても処理は続きます。処理後、約1時間アクセスがないと動画と結果を削除します。モデルのキャッシュは残る場合があります。
         </p>
       </fieldset>
       <div id="languages" hidden>
@@ -235,7 +241,7 @@
           <option value="dutch">Nederlands</option>
           <option value="chinese">中文</option>
         </select>
-        <p>英語以外では言語に関する予測の精度が下がることがあります。</p>
+        <p>英語以外では予測精度が下がることがあります。</p>
       </div>
       <progress id="progress" max="100" hidden aria-label="現在の処理の進み具合"></progress>
       <p id="status" role="status"></p>
@@ -243,26 +249,27 @@
     </dialog>
     <dialog id="exportDialog" aria-labelledby="saveTitle">
       <div class="hrow">
-        <h2 id="saveTitle">選んだ区間を書き出す</h2>
+        <h2 id="saveTitle">書き出す</h2>
         <button class="icon close" aria-label="閉じる">
           <svg aria-hidden="true"><use href="#i-close" /></svg>
         </button>
       </div>
       <p id="description"></p>
-      <p>開始時刻と終了時刻を秒単位で保存します。動画の内容やファイル名は含みません。</p>
+      <p>JSONには区間と設定だけを保存します。</p>
       <button id="downloadJson" class="primary">区間を保存（JSON）</button>
-      <h3>動画を作るには</h3>
-      <p id="sourceNote"></p>
-      <a id="exampleDownload" href="scene.mp4" download="input.mp4">見本の動画を保存（MP4）</a>
-      <p>
-        FFmpeg を用意し、input.mp4 と同じフォルダで次のコマンドを実行します。出力先は
-        <code>output_kept.mp4</code> です。同名のファイルがあると停止します。
-      </p>
-      <pre tabindex="0" id="ffmpegCmd"></pre>
-      <div class="actions">
-        <button id="copyFfmpeg">コマンドをコピー</button><button id="downloadFfmpeg">.sh を保存</button>
-      </div>
-      <p id="copyStatus" role="status"></p>
+      <details id="videoExport">
+        <summary>MP4を作る（FFmpeg）</summary>
+        <p id="sourceNote"></p>
+        <a id="exampleDownload" href="scene.mp4" download="input.mp4">見本の動画を保存（MP4）</a>
+        <p>
+          同じフォルダで実行すると <code>output_kept.mp4</code> ができます。同名のファイルがあれば停止します。
+        </p>
+        <pre tabindex="0" id="ffmpegCmd"></pre>
+        <div class="actions">
+          <button id="copyFfmpeg">コマンドをコピー</button><button id="downloadFfmpeg">.sh を保存</button>
+        </div>
+        <p id="copyStatus" role="status"></p>
+      </details>
     </dialog>
     <dialog id="guideDialog" aria-labelledby="helpTitle">
       <div class="hrow">
@@ -272,45 +279,43 @@
         </button>
       </div>
       <ol>
-        <li>
-          映像を見ながらグラフを押すと、その場面に移動します。スペースキーで再生と停止、左右の矢印キーで1秒ずつ移動できます。
-        </li>
-        <li>
-          下限を動かすと、その値以上の時間が緑で表示されます。短い場面を除くには「最短の長さ」を長くします。
-        </li>
-        <li>
-          「区間ごとに選ぶ」で不要な場面のチェックを外し、「残す区間を再生」でつながりを確認します。「書き出す」から時刻の一覧と FFmpeg
-          コマンドを保存できます。
-        </li>
+        <li>下限と最短時間で緑の区間を絞ります。</li>
+        <li>「区間を選ぶ」で時刻を押して再生し、不要な区間のチェックを外します。</li>
+        <li>「選択部分を再生」で確かめてから書き出します。</li>
       </ol>
-      <h3>音量で選ぶ</h3>
-      <p>
-        0.25秒ごとの音の強さ（RMS）を dBFS で表します。0
-        に近いほど大きな音です。波形の高さは動画内の最大振幅を基準にしています。
-      </p>
-      <h3>4つの指標の読み方</h3>
-      <p>
-        見本映像のスコアは架空です。TRIBEv2
-        の指標は同じ動画の中で予測値がどう変わったかを示します。視聴者の気持ちや映像の優劣は判断できません。
-      </p>
-      <p>z は平均を引き、標準偏差で割った値です。変化がほぼない系列は 0 とします。</p>
-      <dl>
-        <dt>Excitement</dt>
-        <dd>
-          視覚、体性感覚運動、背側注意、腹側注意の平均を標準化し、デフォルトモードの z 値を引いて 2
-          で割ります。残す区間をこの値で選びます。
-        </dd>
-        <dt>Valence</dt>
-        <dd>辺縁系の z 値です。</dd>
-        <dt>Cognitive Load</dt>
-        <dd>前頭頭頂系と背側注意系の平均を標準化した値です。</dd>
-        <dt>Novelty</dt>
-        <dd>腹側注意系から7系統の平均を引いて標準化した値です。</dd>
-        <dt>脳ネットワークと主成分</dt>
-        <dd>
-          7系統ごとの平均や、脳表面の予測値の変化を説明する上位3成分を比較できます。主成分の横の割合は寄与率です。
-        </dd>
-      </dl>
+      <p>グラフで移動、スペースで再生・停止、左右キーで1秒ずつ移動。</p>
+      <details>
+        <summary>音量の読み方</summary>
+        <p>
+          0.25秒ごとの音量（RMS）は 0 dBFS に近いほど大きな音です。波形は動画内の最大振幅を基準にしています。
+        </p>
+      </details>
+      <details>
+        <summary>予測値の読み方</summary>
+        <p>
+          見本の数値は架空です。TRIBEv2
+          では同じ動画内の変化を比べます。視聴者の感情や映像の優劣は判断できません。
+        </p>
+
+        <p>z は平均を引き、標準偏差で割った値です。変化がほぼない系列は 0 とします。</p>
+        <dl>
+          <dt>Excitement</dt>
+          <dd>
+            視覚、体性感覚運動、背側注意、腹側注意の平均を標準化し、デフォルトモードの z 値を引いて 2
+            で割ります。残す区間をこの値で選びます。
+          </dd>
+          <dt>Valence</dt>
+          <dd>辺縁系の z 値です。</dd>
+          <dt>Cognitive Load</dt>
+          <dd>前頭頭頂系と背側注意系の平均を標準化した値です。</dd>
+          <dt>Novelty</dt>
+          <dd>腹側注意系から7系統の平均を引いて標準化した値です。</dd>
+          <dt>脳ネットワークと主成分</dt>
+          <dd>
+            7系統ごとの平均や、脳表面の予測値の変化を説明する上位3成分を比較できます。主成分の横の割合は寄与率です。
+          </dd>
+        </dl>
+      </details>
     </dialog>
   </body>
 </html>

@@ -1,5 +1,4 @@
 """Smoke test: load TribeModel from HF Hub."""
-import sys
 from pathlib import Path
 
 from tribev2 import TribeModel

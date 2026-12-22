@@ -1,23 +1,39 @@
-diff --git a/tribev2/demo_utils.py b/tribev2/demo_utils.py
-index fa735a7..77df5d1 100644
+--- a/pyproject.toml
++++ b/pyproject.toml
+@@ -5,5 +5,5 @@
+ [project]
+ name = "tribev2"
+-version = "0.1.0"
++version = "0.1.0+viewer"
+ description = "Deep multimodal brain encoding"
+ readme = "README.md"
+@@ -16,7 +16,7 @@
+   "neuraltrain==0.0.2",
+   "exca==0.5.20",
+-  "torch>=2.5.1,<2.7",
++  "torch>=2.13",
+   "numpy==2.2.6",
+-  "torchvision>=0.20,<0.22",
++  "torchvision>=0.29",
+   "x_transformers==1.27.20",
+   "einops",
+@@ -25,4 +25,5 @@
+   "huggingface_hub",
+   "gtts",
++  "openai-whisper",
+   "langdetect",
+   "spacy",
 --- a/tribev2/demo_utils.py
 +++ b/tribev2/demo_utils.py
-@@ -64,14 +64,23 @@ def download_file(url: str, path: str | Path) -> Path:
- 
- 
+@@ -65,5 +65,5 @@
+
  def get_audio_and_text_events(
 -    events: pd.DataFrame, audio_only: bool = False
 +    events: pd.DataFrame, audio_only: bool = False, language: str = "english"
  ) -> pd.DataFrame:
      """Run the audio/video-to-text pipeline on an events DataFrame.
- 
-     Extracts audio from video, chunks long clips, transcribes words, and
-     attaches sentence/context annotations.  Set *audio_only* to ``True``
+@@ -73,4 +73,9 @@
      to skip the transcription and text stages.
-+
-+    The pseudo-language ``"japanese_translate"`` runs WhisperX with
-+    ``--task translate`` so Japanese audio yields English word events,
-+    enabling downstream English-trained features.
      """
 +    if language == "japanese_translate":
 +        whisper_lang, whisper_task = "japanese", "translate"
@@ -26,64 +42,71 @@ index fa735a7..77df5d1 100644
 +
      transforms = [
          ExtractAudioFromVideo(),
-         ChunkEvents(event_type_to_chunk="Audio", max_duration=60, min_duration=30),
-@@ -80,7 +89,7 @@ def get_audio_and_text_events(
-     if not audio_only:
+@@ -81,5 +86,5 @@
          transforms.extend(
              [
 -                ExtractWordsFromAudio(),
 +                ExtractWordsFromAudio(language=whisper_lang, task=whisper_task),
                  AddText(),
                  AddSentenceToWords(max_unmatched_ratio=0.05),
-                 AddContextToWords(
-@@ -245,6 +254,7 @@ class TribeModel(TribeExperiment):
-         text_path: str | None = None,
+@@ -246,4 +251,5 @@
          audio_path: str | None = None,
          video_path: str | None = None,
 +        language: str = "english",
      ) -> pd.DataFrame:
          """Build an events DataFrame from exactly one input source.
- 
-@@ -317,7 +327,7 @@ class TribeModel(TribeExperiment):
-             "timeline": "default",
+@@ -318,5 +324,5 @@
              "subject": "default",
          }
 -        return get_audio_and_text_events(pd.DataFrame([event]))
 +        return get_audio_and_text_events(pd.DataFrame([event]), language=language)
- 
+
      def predict(
-         self, events: pd.DataFrame, verbose: bool = True
-diff --git a/tribev2/eventstransforms.py b/tribev2/eventstransforms.py
-index 1fd0c69..21edafa 100644
 --- a/tribev2/eventstransforms.py
 +++ b/tribev2/eventstransforms.py
-@@ -89,17 +89,23 @@ class ExtractWordsFromAudio(EventsTransform):
-     """
- 
+@@ -90,15 +90,23 @@
+
      language: str = "english"
-+    task: str = "transcribe"  # or "translate" — Whisper's source-to-English translation
++    task: str = "transcribe"
      overwrite: bool = False
- 
+
 +    @property
 +    def output_language(self) -> str:
 +        return "english" if self.task == "translate" else self.language
 +
      @staticmethod
 -    def _get_transcript_from_audio(wav_filename: Path, language: str) -> pd.DataFrame:
-+    def _get_transcript_from_audio(wav_filename: Path, language: str, task: str = "transcribe") -> pd.DataFrame:
++    def _get_transcript_from_audio(
++        wav_filename: Path, language: str, task: str = "transcribe"
++    ) -> pd.DataFrame:
          import json
-         import os
+-        import os
          import subprocess
++        import sys
          import tempfile
- 
+
          language_codes = dict(
 -            english="en", french="fr", spanish="es", dutch="nl", chinese="zh"
 +            english="en", french="fr", spanish="es", dutch="nl", chinese="zh",
 +            japanese="ja",
          )
          if language not in language_codes:
-             raise ValueError(f"Language {language} not supported")
-@@ -117,14 +123,15 @@ class ExtractWordsFromAudio(EventsTransform):
+@@ -106,24 +114,25 @@
+
+         device = "cuda" if torch.cuda.is_available() else "cpu"
+-        compute_type = "float16"
+
+         with tempfile.TemporaryDirectory() as output_dir:
+-            logger.info("Running whisperx via uvx...")
+             cmd = [
+-                "uvx",
+-                "whisperx",
+-                str(wav_filename),
++                sys.executable,
++                "-m",
++                "whisper",
++                str(wav_filename.resolve()),
+                 "--model",
                  "large-v3",
                  "--language",
                  language_codes[language],
@@ -91,38 +114,61 @@ index 1fd0c69..21edafa 100644
 +                task,
                  "--device",
                  device,
-                 "--compute_type",
-                 compute_type,
-                 "--batch_size",
-                 "16",
+-                "--compute_type",
+-                compute_type,
+-                "--batch_size",
+-                "16",
 -                "--align_model",
 -                "WAV2VEC2_ASR_LARGE_LV60K_960H" if language == "english" else "",
-+                *(["--align_model", "WAV2VEC2_ASR_LARGE_LV60K_960H"] if (language == "english" and task == "transcribe") else []),
++                "--word_timestamps",
++                str(task == "transcribe"),
++                "--fp16",
++                str(device == "cuda"),
++                "--verbose",
++                "False",
                  "--output_dir",
                  output_dir,
-                 "--output_format",
-@@ -143,17 +150,33 @@ class ExtractWordsFromAudio(EventsTransform):
+@@ -131,28 +140,42 @@
+                 "json",
+             ]
+-            cmd = [c for c in cmd if c]  # remove empty args
+-            env = {k: v for k, v in os.environ.items() if k != "MPLBACKEND"}
+-            result = subprocess.run(cmd, capture_output=True, text=True, env=env)
+-            if result.returncode != 0:
+-                raise RuntimeError(f"whisperx failed:\n{result.stderr}")
+-
++            result = subprocess.run(cmd, capture_output=True, text=True)
+             json_path = Path(output_dir) / f"{wav_filename.stem}.json"
+-            transcript = json.loads(json_path.read_text())
++            if result.returncode or not json_path.is_file():
++                raise RuntimeError("Whisper did not produce a transcript")
++            transcript = json.loads(json_path.read_text(encoding="utf-8"))
+
+         words = []
          for i, segment in enumerate(transcript["segments"]):
-             sentence = segment["text"]
-             sentence = sentence.replace('"', "")
+-            sentence = segment["text"]
+-            sentence = sentence.replace('"', "")
 -            for word in segment["words"]:
 -                if "start" not in word:
++            sentence = segment["text"].strip().replace('"', "")
 +            seg_words = segment.get("words", []) or []
 +            aligned = [w for w in seg_words if "start" in w and "end" in w]
 +            if aligned:
 +                for word in aligned:
++                    text = word["word"].strip().replace('"', "")
++                    if not text:
++                        continue
 +                    words.append({
-+                        "text": word["word"].replace('"', ""),
++                        "text": text,
 +                        "start": word["start"],
 +                        "duration": word["end"] - word["start"],
 +                        "sequence_id": i,
 +                        "sentence": sentence,
 +                    })
 +            else:
-+                # Translate task (or any unaligned output): split sentence evenly across [start, end].
 +                seg_start = float(segment.get("start", 0.0))
 +                seg_end = float(segment.get("end", seg_start))
-+                toks = [t for t in sentence.strip().split() if t]
++                toks = sentence.split()
 +                if not toks or seg_end <= seg_start:
                      continue
 -                word_dict = {
@@ -136,30 +182,48 @@ index 1fd0c69..21edafa 100644
 +                per = (seg_end - seg_start) / len(toks)
 +                for k, tok in enumerate(toks):
 +                    words.append({
-+                        "text": tok.replace('"', ""),
++                        "text": tok,
 +                        "start": seg_start + k * per,
 +                        "duration": per,
 +                        "sequence_id": i,
 +                        "sentence": sentence,
 +                    })
- 
+
          transcript = pd.DataFrame(words)
-         return transcript
-@@ -179,7 +202,7 @@ class ExtractWordsFromAudio(EventsTransform):
-                     logger.warning(f"Empty transcript file {transcript_filename}")
+@@ -171,8 +194,13 @@
+         ):
+             wav_filename = Path(wav_filename)
+-            transcript_filename = wav_filename.with_suffix(".tsv")
++            transcript_filename = wav_filename.with_suffix(
++                f".whisper-{self.language}-{self.task}.tsv"
++            )
+             if transcript_filename.exists() and not self.overwrite:
+                 try:
+-                    transcript = pd.read_csv(transcript_filename, sep="\t")
++                    transcript = pd.read_csv(
++                        transcript_filename, sep="\t", keep_default_na=False,
++                        dtype={"text": str, "sentence": str},
++                    )
+                 except pd.errors.EmptyDataError:
+                     transcript = pd.DataFrame()
+@@ -180,5 +208,5 @@
              else:
                  transcript = self._get_transcript_from_audio(
 -                    wav_filename, self.language
 +                    wav_filename, self.language, self.task
                  )
                  transcript.to_csv(transcript_filename, sep="\t", index=False)
-                 logger.info(f"Wrote transcript to {transcript_filename}")
-@@ -201,7 +224,7 @@ class ExtractWordsFromAudio(EventsTransform):
-                     continue
+@@ -186,5 +214,5 @@
+             transcripts[str(wav_filename)] = transcript
+         all_transcripts = []
+-        for audio_event in audio_events.itertuples():
++        for audio_event in audio_events.itertuples(index=False):
+             transcript = copy.deepcopy(transcripts[audio_event.filepath])
+             if len(transcript) == 0:
+@@ -202,5 +230,5 @@
                  transcript.loc[:, k] = v
              transcript["type"] = "Word"
 -            transcript["language"] = self.language
 +            transcript["language"] = self.output_language
              transcript["start"] += audio_event.start + audio_event.offset
              all_transcripts.append(transcript)
- 

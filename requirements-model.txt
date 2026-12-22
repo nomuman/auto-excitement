@@ -1,5 +1,12 @@
 -r requirements.txt
--e ./tribev2-src[plotting]
+tribev2[plotting]==0.1.0+viewer
+neuralset==0.0.2+viewer
+exca==0.5.20+viewer
+moviepy @ git+https://github.com/Zulko/moviepy.git@97316f37f6a8d3843abfb53eba8f3bb0ea46a008
+torch==2.16.0
+torchvision==0.29.2
+Pillow @ https://github.com/python-pillow/Pillow/archive/f1d7ae17507a9131ee5f7599dd045a6ef4d40e08.tar.gz#sha256=df52016021bf423b62e56a09d5feb303d3ff429c320df4b2dbe7dff6bff25e05
+openai-whisper==20250625
 imageio-ffmpeg==0.8.2
 nibabel==5.5.0
 nilearn==0.14.1
