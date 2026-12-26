@@ -8,6 +8,7 @@
     minimum = byId("cutMinKeep");
   const slider = byId("seek");
   const preview = byId("previewCut");
+  const omitted = byId("previewOmitted");
   const dialog = byId("importDialog");
   let clip, rows, ranges, defaultLower, defaultMin, surface;
   let request,
@@ -44,10 +45,12 @@
     reviewing?.button.setAttribute("aria-pressed", "false");
     reviewing = next;
     reviewing?.button.setAttribute("aria-pressed", "true");
-    const combined = reviewing?.button === preview;
-    const label = combined ? "再生を停止" : "選択部分を再生";
-    symbol("previewCut", combined ? "pause" : "play", label);
-    preview.querySelector("span").textContent = label;
+    for (const button of [preview, omitted]) {
+      const playing = reviewing?.button === button;
+      const label = playing ? "再生を停止" : button === preview ? "選択部分を再生" : "外す部分を再生";
+      symbol(button.id, playing ? "pause" : "play", label);
+      button.querySelector("span").textContent = label;
+    }
   }
   function review(button, intervals) {
     if (reviewing?.button === button) return stop();
@@ -277,6 +280,9 @@
     byId("kept").textContent = fmt(total);
     byId("count").textContent = ranges.length + " 区間";
     preview.disabled = byId("export").disabled = !ranges.length;
+    const gaps = Cuts.omitted(ranges, clip.duration);
+    omitted.disabled = !gaps.length;
+    omitted.onclick = () => review(omitted, gaps);
     const strip = byId("selection");
     strip.replaceChildren();
     for (const [start, end] of ranges) {
