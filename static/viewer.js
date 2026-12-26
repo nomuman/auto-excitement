@@ -290,7 +290,7 @@
     list.replaceChildren();
     for (const [key, [start, end]] of moments) {
       const button = document.createElement("button");
-      button.textContent = clock(start) + " – " + clock(end) + "　固定解除 ×";
+      button.textContent = clock(start) + " – " + clock(end) + "　固定解除 / Unpin ×";
       button.onclick = () => {
         moments.delete(key);
         showMoments();
