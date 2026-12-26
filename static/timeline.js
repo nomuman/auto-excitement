@@ -21,6 +21,12 @@ function makeTimeline(seek) {
   };
   let data, duration, rows, threshold, ranges, lines, time;
   let lastIndex;
+  const tickFont = '11px "LINE Seed JP"';
+  let ticksReady = false;
+  document.fonts.load(tickFont).then((faces) => {
+    ticksReady = faces.length > 0;
+    draw();
+  }).catch(() => { /* Keep the graph usable even if labels cannot be drawn. */ });
   const fmt = (n, local) =>
     !Number.isFinite(n) ? "—" : local ? n.toFixed(1) : (n > 0 ? "+" : "") + n.toFixed(2);
 
@@ -74,7 +80,7 @@ function makeTimeline(seek) {
     for (const [start, end] of ranges) {
       ctx.fillRect(x(start), top, x(end - start), h - top - 5);
     }
-    ctx.font = "11px monospace";
+    ctx.font = tickFont;
     ctx.textBaseline = "middle";
     const count = Math.max(2, Math.min(12, Math.floor(w / 105)));
     const step =
@@ -94,7 +100,7 @@ function makeTimeline(seek) {
           .toFixed(Number.isInteger(seconds) ? 0 : 1)
           .padStart(Number.isInteger(seconds) ? 2 : 4, "0");
       ctx.fillStyle = "#a5b4ba";
-      ctx.fillText(label, Math.max(8, Math.min(w - 8, x(t))), 15);
+      if (ticksReady) ctx.fillText(label, Math.max(8, Math.min(w - 8, x(t))), 15);
       ctx.fillStyle = "#7e979729";
       ctx.fillRect(Math.round(x(t)), 25, 1, h - 30);
     }

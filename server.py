@@ -314,7 +314,7 @@ async def thumbnail(frame: int, job: JobState = Depends(access)):
 def index():
     html = (STATIC / "index.html").read_text(encoding="utf-8")
     return HTMLResponse(html.replace("<head>", '<head><meta name="tribev2" content="enabled">', 1), headers={
-        "Content-Security-Policy": "default-src 'self'; img-src 'self' data:; media-src 'self' blob:; object-src 'none'; "
+        "Content-Security-Policy": "default-src 'self'; font-src data:; img-src 'self' data:; media-src 'self' blob:; object-src 'none'; "
                                    "frame-ancestors 'none'; base-uri 'none'",
         "Referrer-Policy": "no-referrer",
     })
