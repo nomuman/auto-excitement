@@ -79,6 +79,17 @@ const Cuts = (() => {
     return merged;
   }
 
+  // Preview a single edit. Playing windows back-to-back would invent extra cuts.
+  function joinPreview(ranges, index) {
+    if (!Number.isInteger(index) || index < 0 || index + 1 >= ranges.length) return [];
+    const [start, out] = ranges[index];
+    const [into, end] = ranges[index + 1];
+    return [
+      [Math.max(start, round(out - 1)), out],
+      [into, Math.min(end, round(into + 1))],
+    ];
+  }
+
   function at(rows, time) {
     let left = 0;
     let right = rows.length;
@@ -155,7 +166,7 @@ const Cuts = (() => {
     return { times, durations, levels, waveform: waveform.map((v) => v / peak) };
   }
 
-  return { segments, keep, omitted, moment, withMoments, at, next, command, volume };
+  return { segments, keep, omitted, moment, withMoments, joinPreview, at, next, command, volume };
 })();
 
 if (typeof module !== "undefined") module.exports = Cuts;

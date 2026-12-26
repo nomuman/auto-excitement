@@ -14,6 +14,12 @@
 
 **Try it offline.** Download the repository, open [static/index.html](static/index.html) and seek to 4.75 s in the sample. Click **Keep this second**. Slide the first threshold all the way up. Your one second survives even when every automatic suggestion disappears. Click its timestamp to unpin it.
 
+## 切ったあと、不自然につながらない？
+
+「つなぎ目を試す」を開くと、残した区間どうしが出会う時刻を選べます。見本の中央を外したら、3.75秒から14秒へ飛ぶところだけを再生してみてください。前後は最大1秒ずつ。固定した1秒を挟めば、新しい二つのつなぎ目を試せます。選択と書き出しはそのままです。ブラウザのシークを使うため、正確な映像・音声のつながりは書き出し後にも確認してください。
+
+**Preview joins** plays up to a second on either side of a single cut. Try removing the middle section of the sample, then check the jump from 3.75 s to 14 s. Browser seeking is approximate. Check the exported video for exact timing.
+
 ## 18秒の見本で試す
 
 1. リポジトリをダウンロードして展開し、[static/index.html](static/index.html) をブラウザで開きます。
