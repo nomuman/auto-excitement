@@ -127,6 +127,9 @@
             <div id="ranges"></div>
           </details>
           <p id="empty" role="status" hidden></p>
+          <button id="previewOmitted" class="plain" aria-pressed="false" disabled>
+            <svg aria-hidden="true"><use href="#i-play" /></svg><span>外す部分を再生</span>
+          </button>
           <div class="actions">
             <button id="previewCut" class="primary" disabled>
               <svg aria-hidden="true"><use href="#i-play" /></svg><span>選択部分を再生</span>
@@ -280,7 +283,7 @@
       <ol>
         <li>下限と最短時間で緑の区間を絞ります。</li>
         <li>「区間を選ぶ」で時刻を押して再生し、不要な区間のチェックを外します。</li>
-        <li>「選択部分を再生」で確かめてから書き出します。</li>
+        <li>「外す部分を再生」で見落としがないか確認し、選択部分を書き出します。</li>
       </ol>
       <p>グラフで移動、スペースで再生・停止、左右キーで1秒ずつ移動。</p>
       <details>

@@ -6,6 +6,41 @@ const { pathToFileURL } = require("node:url");
 const { chromium, webkit } = require("playwright");
 
 for (const engine of [chromium, webkit]) {
+  test(`${engine.name()} previews omitted footage without changing what is kept`, async (t) => {
+    const browser = await engine.launch();
+    t.after(() => browser.close());
+    const page = await browser.newPage({ offline: true, viewport: { width: 320, height: 650 } });
+    page.setDefaultTimeout(6000);
+    await page.goto(pathToFileURL(resolve("static/index.html")).href);
+    await page.locator("#keptList summary").click();
+    const omitted = page.locator("#previewOmitted");
+    const include = page.getByRole("checkbox");
+    const video = page.locator("#video");
+    await include.nth(1).uncheck();
+    await omitted.press("Enter");
+    await page.waitForFunction(() => !document.querySelector("video").paused);
+    const time = await video.evaluate(v => v.currentTime);
+    assert.ok(time >= 3.75 && time < 5.75);
+    assert.equal(await omitted.getAttribute("aria-pressed"), "true");
+    assert.equal(await page.locator("#kept").textContent(), "6.75");
+    await video.evaluate(v => { v.currentTime = 14.5; });
+    await page.waitForFunction(() => document.querySelector("video").currentTime >= 17);
+    assert.equal(await include.nth(1).isChecked(), false);
+    await include.nth(1).check();
+    assert.ok(await video.evaluate(v => v.paused));
+    assert.equal(await omitted.getAttribute("aria-pressed"), "false");
+    await page.locator("#cutThresh").press("Home");
+    assert.ok(await omitted.isDisabled());
+    await page.locator("#reset").click();
+    assert.ok(await omitted.isEnabled());
+    await video.evaluate((v) => {
+      v.removeAttribute("src");
+      v.load();
+    });
+    await page.locator("#cutThresh").press("End");
+    assert.ok(await omitted.isDisabled());
+  });
+
   test(`${engine.name()} keeps video controls reachable with large text`, async (t) => {
     const browser = await engine.launch();
     t.after(() => browser.close());
@@ -63,6 +98,26 @@ for (const engine of [chromium, webkit]) {
     await page.waitForFunction(() => document.querySelector("video").paused);
     assert.ok(Math.abs((await video.evaluate((v) => v.currentTime)) - 10) < 0.02);
     assert.equal(await middle.getAttribute("aria-pressed"), "false");
+    assert.equal(await include.nth(1).isChecked(), false);
+    const threshold = page.locator("#cutThresh");
+    await threshold.press("End");
+    assert.equal(await include.count(), 0);
+    const omitted = page.locator("#previewOmitted");
+    assert.ok(await omitted.isVisible());
+    await video.evaluate((v) => { v.playbackRate = 4; });
+    await omitted.click();
+    await page.waitForFunction(() => !document.querySelector("video").paused);
+    assert.ok(await video.evaluate((v) => v.currentTime < 2));
+    assert.equal(await omitted.getAttribute("aria-pressed"), "true");
+    assert.ok(await page.locator("#previewCut").isDisabled());
+    assert.ok(await page.locator("#export").isDisabled());
+    await page.waitForFunction(() => document.querySelector("video").paused, null, { timeout: 10000 });
+    assert.ok(await video.evaluate((v) => Math.abs(v.currentTime - 18) < 0.02));
+    assert.equal(await omitted.getAttribute("aria-pressed"), "false");
+    assert.equal(await page.locator("#selection i").count(), 0);
+    assert.ok(await page.locator("#export").isDisabled());
+    await video.evaluate((v) => { v.playbackRate = 1; });
+    await threshold.fill("0");
     assert.equal(await include.nth(1).isChecked(), false);
     const duration = page.locator("#cutMinKeep");
     await duration.press("End");

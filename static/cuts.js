@@ -47,6 +47,18 @@ const Cuts = (() => {
     return ranges.filter(([start, end]) => round(end - start) >= minimum);
   }
 
+  // The intervals from keep() are sorted and disjoint. Include gaps with no score.
+  function omitted(ranges, duration) {
+    const gaps = [];
+    let cursor = 0;
+    for (const [start, end] of ranges) {
+      if (start > cursor) gaps.push([cursor, start]);
+      cursor = end;
+    }
+    if (cursor < round(duration)) gaps.push([cursor, round(duration)]);
+    return gaps;
+  }
+
   function at(rows, time) {
     let left = 0;
     let right = rows.length;
@@ -123,7 +135,7 @@ const Cuts = (() => {
     return { times, durations, levels, waveform: waveform.map((v) => v / peak) };
   }
 
-  return { segments, keep, at, next, command, volume };
+  return { segments, keep, omitted, at, next, command, volume };
 })();
 
 if (typeof module !== "undefined") module.exports = Cuts;

@@ -1,6 +1,15 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
-const { segments, keep, at, next, command, volume } = require("../static/cuts.js");
+const { segments, keep, omitted, at, next, command, volume } = require("../static/cuts.js");
+
+test("omitted footage includes both edges and gaps, without changing the cut list", () => {
+  const selected = [[0, 3.75], [14, 17]];
+  assert.deepEqual(omitted(selected, 18), [[3.75, 14], [17, 18]]);
+  assert.deepEqual(selected, [[0, 3.75], [14, 17]]);
+  assert.deepEqual(omitted([[1, 2], [2, 3]], 3), [[0, 1]]);
+  assert.deepEqual(omitted([], 18), [[0, 18]]);
+  assert.deepEqual(omitted([[0, 18]], 18), []);
+});
 
 function fixture() {
   return {
