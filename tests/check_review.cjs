@@ -239,3 +239,67 @@ for (const engine of [chromium, webkit]) {
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), 320);
   });
 }
+
+for (const engine of [chromium, webkit]) {
+  test(engine.name() + " plays both sides of one join without changing the edit", async t => {
+    const browser = await engine.launch();
+    t.after(() => browser.close());
+    const page = await browser.newPage({ offline: true, viewport: { width: 320, height: 650 } });
+    page.setDefaultTimeout(5500);
+    await page.goto(pathToFileURL(resolve("static/index.html")).href);
+    await page.locator("#joinList summary").press("Enter");
+    const joins = page.locator("#joins button");
+    await joins.nth(1).waitFor();
+    await page.locator("#keptList summary").click();
+    await page.getByRole("checkbox").nth(1).uncheck();
+    assert.equal(await joins.count(), 1);
+    assert.match(await joins.innerText(), /00:03.75 → 00:14.00/);
+    await joins.press("Enter");
+    const video = page.locator("#video");
+    await page.waitForFunction(() => !document.querySelector("video").paused);
+    const time = await video.evaluate(v => v.currentTime);
+    assert.ok(time >= 2.75 && time < 3.75);
+    await page.waitForFunction(() => document.querySelector("video").paused);
+    assert.ok(await video.evaluate(v => Math.abs(v.currentTime - 15) < 0.02));
+    assert.equal(await page.locator("#kept").innerText(), "6.75");
+    assert.equal(await joins.getAttribute("aria-pressed"), "false");
+    await page.locator("#seek").fill("8");
+    await page.locator("#pin").click();
+    assert.equal(await joins.count(), 2);
+    await joins.first().click();
+    await page.locator("#cutThresh").press("End");
+    assert.ok(await video.evaluate(v => v.paused));
+    assert.ok(await page.locator("#joinList").isHidden());
+    await page.locator("#reset").click();
+    assert.equal(await joins.count(), 2);
+    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), 320);
+  });
+}
+
+for (const engine of [chromium, webkit]) {
+  test(engine.name() + " shows the video on both sides of a join in portrait and landscape", async t => {
+    const browser = await engine.launch();
+    t.after(() => browser.close());
+    for (const [width, height] of [[768, 1024], [812, 375], [320, 640]]) {
+      const page = await browser.newPage({ offline: true, viewport: { width, height } });
+      page.setDefaultTimeout(5000);
+      await page.goto(pathToFileURL(resolve("static/index.html")).href);
+      await page.locator("#keptList summary").click();
+      await page.getByRole("checkbox").nth(1).uncheck();
+      await page.locator("#joinList summary").click();
+      await page.locator("#joins button").click();
+      for (const [start, end] of [[2.75, 3.75], [14, 15]]) {
+        await page.waitForFunction(([a, b]) => {
+          const video = document.querySelector("#video");
+          return !video.paused && !video.seeking && video.currentTime >= a && video.currentTime < b;
+        }, [start, end]);
+        const box = await page.locator("#video").boundingBox();
+        assert.ok(box.height > 100 && box.y >= -1 && box.y + box.height <= height + 1,
+          width + "×" + height + " @ " + start + "s " + JSON.stringify(box));
+        const controls = await page.locator(".transport").boundingBox();
+        assert.ok(controls.y >= box.y + box.height - 1 && controls.y + controls.height <= height + 1);
+      }
+      await page.close();
+    }
+  });
+}

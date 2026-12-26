@@ -162,3 +162,17 @@ test("manual moments bridge intervals without double-counting or changing the so
   assert.deepEqual(pins[3], [8, 9]);
   assert.deepEqual(withMoments([], []), []);
 });
+
+test("preview just one real join, bounded by the kept footage on either side", () => {
+  const { joinPreview, withMoments } = require("../static/cuts.js");
+  const kept = [[0, 3.75], [14, 17]];
+  assert.deepEqual(joinPreview(kept, 0), [[2.75, 3.75], [14, 15]]);
+  assert.deepEqual(joinPreview(kept, 1), []);
+  assert.deepEqual(joinPreview([], 0), []);
+  assert.deepEqual(joinPreview([[0, 1]], 0), []);
+  const inserted = withMoments(kept, [[8, 8.25]]);
+  assert.deepEqual(joinPreview(inserted, 0), [[2.75, 3.75], [8, 8.25]]);
+  assert.deepEqual(joinPreview(inserted, 1), [[8, 8.25], [14, 15]]);
+  assert.deepEqual(joinPreview(withMoments(kept, [[3.75, 14]]), 0), []);
+  assert.deepEqual(kept, [[0, 3.75], [14, 17]]);
+});

@@ -267,6 +267,10 @@ main {
   flex-direction: column;
   justify-content: center;
 }
+.monitor:not(:fullscreen) {
+  max-height: 96vh;
+  max-height: 96svh;
+}
 .monitor:fullscreen {
   border-radius: 0;
 }
@@ -281,6 +285,7 @@ video:not([controls]) {
 .monitor::before {
   content: "";
   aspect-ratio: 16/9;
+  min-height: 0;
   display: block;
   width: 100%;
   pointer-events: none;
@@ -630,14 +635,14 @@ output {
   border-left: 3px solid var(--warm);
   margin-top: .35rem;
 }
-#keptList {
+#keptList, #joinList {
   margin-top: 0.6rem;
 }
 #previewOmitted {
   white-space: normal;
   margin-inline: auto;
 }
-#ranges {
+#ranges, #joins {
   max-height: 14rem;
   overflow: auto;
   padding: 0.3rem;
@@ -665,7 +670,7 @@ output {
   height: 1.2rem;
   accent-color: var(--mint);
 }
-#ranges button {
+#ranges button, #joins button {
   flex: 1;
   display: grid;
   grid-template-columns: auto minmax(0, 1fr);
@@ -678,28 +683,40 @@ output {
   padding: 0.42rem 0.6rem;
   font: 500 0.86rem/1.35 var(--mono);
 }
-#ranges button::before {
+#ranges button::before, #joins button::before {
   content: "";
   grid-row: span 2;
   border-block: 0.42rem solid transparent;
   border-left: 0.68rem solid var(--mint);
 }
-#ranges button[aria-pressed="true"] {
+#ranges button[aria-pressed="true"], #joins button[aria-pressed="true"] {
   border-color: var(--mint);
 }
-#ranges button[aria-pressed="true"]::before {
+#ranges button[aria-pressed="true"]::before, #joins button[aria-pressed="true"]::before {
   width: 0.56rem;
   height: 0.85rem;
   border: solid var(--mint);
   border-width: 0 0.18rem;
 }
-#ranges small {
+#joins button {
+  width: 100%;
+  margin-block: 0.35rem;
+}
+#joinList summary {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+#joinList summary span {
+  font-weight: normal;
+  font-size: .85rem;
+}
+#ranges small, #joins small {
   font:
     0.82rem/1.4 system-ui,
     sans-serif;
   color: var(--mint);
 }
-.workspace:has(#keptList[open]) .monitor:not(:fullscreen) {
+.workspace:has(#keptList[open], #joinList[open]) .monitor:not(:fullscreen) {
   align-self: start;
 }
 @media (max-width: 925px) and (max-aspect-ratio: 2/3) {

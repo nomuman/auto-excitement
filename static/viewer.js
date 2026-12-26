@@ -57,6 +57,11 @@
   function review(button, intervals) {
     if (reviewing?.button === button) return stop();
     if (!intervals.length) return;
+    const monitor = byId("monitor");
+    const bounds = monitor.getBoundingClientRect();
+    if (bounds.top < 0 || bounds.bottom > window.innerHeight) {
+      monitor.scrollIntoView({ block: "center", behavior: "instant" });
+    }
     video.currentTime = intervals[0][0];
     setReview({ button, intervals });
     play();
@@ -148,6 +153,7 @@
     video.onerror = () => {
       stop();
       pin.disabled = omitted.disabled = true;
+      byId("joinList").hidden = true;
       problem("映像を表示できません。ブラウザが対応する動画を選び直してください。");
     };
     slider.oninput = () => seek(slider.valueAsNumber);
@@ -282,7 +288,31 @@
     pin.disabled = video.readyState < video.HAVE_METADATA || !!video.error;
     omitted.disabled = !gaps.length || pin.disabled;
     omitted.onclick = () => review(omitted, gaps);
+    byId("joinList").hidden = pin.disabled || ranges.length < 2;
+    showJoins();
   }
+
+  function showJoins() {
+    const list = byId("joinList");
+    const joins = byId("joins");
+    joins.replaceChildren();
+    if (!list.open || list.hidden) return;
+    for (let i = 0; i + 1 < ranges.length; i++) {
+      const [before, after] = Cuts.joinPreview(ranges, i);
+      const playJoin = document.createElement("button");
+      const gap = document.createElement("small");
+      gap.textContent = fmt(after[0] - before[1]) + "秒をカット";
+      playJoin.append(clock(before[1]) + " → " + clock(after[0]), gap);
+      playJoin.setAttribute("aria-pressed", "false");
+      playJoin.onclick = () => review(playJoin, [before, after]);
+      joins.append(playJoin);
+    }
+  }
+
+  byId("joinList").ontoggle = () => {
+    if (reviewing && byId("joins").contains(reviewing.button)) stop();
+    showJoins();
+  };
 
   function showMoments() {
     const list = byId("moments");
