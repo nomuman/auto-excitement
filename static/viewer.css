@@ -267,6 +267,10 @@ main {
   flex-direction: column;
   justify-content: center;
 }
+.monitor:not(:fullscreen) {
+  max-height: 96vh;
+  max-height: 96svh;
+}
 .monitor:fullscreen {
   border-radius: 0;
 }
@@ -281,6 +285,7 @@ video:not([controls]) {
 .monitor::before {
   content: "";
   aspect-ratio: 16/9;
+  min-height: 0;
   display: block;
   width: 100%;
   pointer-events: none;

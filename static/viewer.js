@@ -57,6 +57,11 @@
   function review(button, intervals) {
     if (reviewing?.button === button) return stop();
     if (!intervals.length) return;
+    const monitor = byId("monitor");
+    const bounds = monitor.getBoundingClientRect();
+    if (bounds.top < 0 || bounds.bottom > window.innerHeight) {
+      monitor.scrollIntoView({ block: "center", behavior: "instant" });
+    }
     video.currentTime = intervals[0][0];
     setReview({ button, intervals });
     play();
