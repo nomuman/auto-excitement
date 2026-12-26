@@ -195,3 +195,47 @@ for (const engine of [chromium, webkit]) {
     assert.deepEqual(errors, []);
   });
 }
+
+for (const engine of [chromium, webkit]) {
+  test(`${engine.name()} rescues a quiet moment independently of cut settings and exports it once`, async t => {
+    const browser = await engine.launch();
+    t.after(() => browser.close());
+    const page = await browser.newPage({ offline: true, viewport: { width: 320, height: 690 } });
+    page.setDefaultTimeout(5000);
+    await page.goto(pathToFileURL(resolve("static/index.html")).href);
+    const pin = page.locator("#pin");
+    await page.locator("#keptList summary").click();
+    await page.getByRole("checkbox").nth(1).uncheck();
+    await page.locator("#seek").fill("8");
+    await pin.click();
+    await pin.press("Enter");
+    assert.equal(await page.locator("#moments button").count(), 1);
+    assert.equal(await page.locator("#kept").innerText(), "7.75");
+    await page.locator("#cutThresh").press("End");
+    await page.locator("#cutMinKeep").press("End");
+    assert.equal(await page.locator("#kept").innerText(), "1.0");
+    await page.locator("#seek").fill("8.25");
+    await pin.click();
+    assert.equal(await page.locator("#kept").innerText(), "1.25");
+    await page.locator("#export").click();
+    assert.match(await page.locator("#ffmpegCmd").textContent(), /trim=start=7\.5:end=8\.75/);
+    const event = page.waitForEvent("download");
+    await page.locator("#downloadJson").click();
+    const json = JSON.parse(await readFile(await (await event).path(), "utf8"));
+    assert.deepEqual(json.intervals, [{ start: 7.5, end: 8.75 }]);
+    assert.equal(json.protected_intervals.length, 2);
+    await page.keyboard.press("Escape");
+    await page.locator("#moments button").first().click();
+    assert.equal(await page.locator("#kept").innerText(), "1.0");
+    await page.locator("#moments button").click();
+    assert.ok(await page.locator("#export").isDisabled());
+    await page.locator("#cutThresh").fill("0");
+    await page.locator("#cutMinKeep").fill("1");
+    assert.equal(await page.getByRole("checkbox").nth(1).isChecked(), false);
+    await pin.click();
+    await page.locator("#reset").click();
+    assert.equal(await page.locator("#moments button").count(), 0);
+    assert.equal(await page.locator("#kept").innerText(), "11.0");
+    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), 320);
+  });
+}

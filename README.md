@@ -6,6 +6,14 @@
 
 ![海辺の列車の映像と、残す3区間を示したタイムライン](docs/editor.png)
 
+## 消したくない一秒が、静かだったら
+
+「外す部分を再生」で気になる一瞬を見つけたら「この1秒を残す」。再生位置の前後0.5秒を固定します。端では内側に寄せ、1秒未満の動画なら全体を残します。下限や最短時間を変えても、候補のチェックを外しても残ります。
+
+固定した時刻の「固定解除」で一つずつ取り消せます。リセットか動画の切り替えで全部解除します。重なる部分は一度だけ再生・書き出し。JSON の `intervals` は最終結果、固定したときだけ追加される `protected_intervals` は手動で残した範囲です。
+
+**Try it offline.** Download the repository, open [static/index.html](static/index.html) and seek to 4.75 s in the sample. Click **Keep this second**. Slide the first threshold all the way up. Your one second survives even when every automatic suggestion disappears. Click its timestamp to unpin it.
+
 ## 18秒の見本で試す
 
 1. リポジトリをダウンロードして展開し、[static/index.html](static/index.html) をブラウザで開きます。

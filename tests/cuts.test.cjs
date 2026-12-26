@@ -139,3 +139,26 @@ test("the sample opens with three playable sections covering eleven seconds", ()
     }
   }
 });
+
+test("a protected second follows the playhead and stays inside the source", () => {
+  const { moment } = require("../static/cuts.js");
+  assert.deepEqual(moment(3.1234567, 9), [2.623457, 3.623457]);
+  assert.deepEqual(moment(0, 18), [0, 1]);
+  assert.deepEqual(moment(18, 18), [17, 18]);
+  assert.deepEqual(moment(0.05, 0.25), [0, 0.25]);
+  for (const pair of [[NaN, 1], [1, Infinity], [1, 0], [1, -1]]) {
+    assert.throws(() => moment(...pair), RangeError);
+  }
+});
+
+test("manual moments bridge intervals without double-counting or changing the source", () => {
+  const { withMoments } = require("../static/cuts.js");
+  const base = [[0, 1], [2.5, 5]];
+  const pins = [[2, 3], [4, 5], [1, 2], [8, 9], [8.5, 9.5]];
+  const merged = withMoments(base, pins);
+  assert.deepEqual(merged, [[0, 5], [8, 9.5]]);
+  assert.deepEqual(omitted(merged, 10), [[5, 8], [9.5, 10]]);
+  assert.deepEqual(base, [[0, 1], [2.5, 5]]);
+  assert.deepEqual(pins[3], [8, 9]);
+  assert.deepEqual(withMoments([], []), []);
+});
