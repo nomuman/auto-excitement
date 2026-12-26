@@ -605,6 +605,31 @@ output {
   gap: 0.45rem;
   margin-top: 0.74rem;
 }
+#pin, #moments button {
+  max-width: 100%;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  flex-wrap: wrap;
+}
+#pin {
+  color: var(--warm);
+  margin-top: .35rem;
+  row-gap: .15rem;
+}
+#pin span, #pinHint {
+  font-size: .84rem;
+  color: var(--muted);
+}
+#moments {
+  max-height: 10rem;
+  overflow: auto;
+}
+#moments button {
+  width: 100%;
+  padding: .35rem;
+  border-left: 3px solid var(--warm);
+  margin-top: .35rem;
+}
 #keptList {
   margin-top: 0.6rem;
 }

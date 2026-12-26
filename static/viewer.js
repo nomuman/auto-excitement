@@ -18,6 +18,8 @@
     lastTime = -1;
   let marks = [];
   const excluded = new Set();
+  const pin = byId("pin");
+  const moments = new Map();
   const clamp = (n, limit) => Math.min(limit, Math.max(0, n));
   const fmt = (n) => n.toFixed(2).replace(/0$/, "");
   function clock(time) {
@@ -145,7 +147,7 @@
     video.onloadedmetadata = video.onemptied = updateOmitted;
     video.onerror = () => {
       stop();
-      omitted.disabled = true;
+      pin.disabled = omitted.disabled = true;
       problem("映像を表示できません。ブラウザが対応する動画を選び直してください。");
     };
     slider.oninput = () => seek(slider.valueAsNumber);
@@ -277,13 +279,41 @@
 
   function updateOmitted() {
     const gaps = Cuts.omitted(ranges, clip.duration);
-    omitted.disabled = !gaps.length || video.readyState < video.HAVE_METADATA || !!video.error;
+    pin.disabled = video.readyState < video.HAVE_METADATA || !!video.error;
+    omitted.disabled = !gaps.length || pin.disabled;
     omitted.onclick = () => review(omitted, gaps);
   }
 
+  function showMoments() {
+    const list = byId("moments");
+    list.hidden = !moments.size;
+    list.replaceChildren();
+    for (const [key, [start, end]] of moments) {
+      const button = document.createElement("button");
+      button.textContent = clock(start) + " – " + clock(end) + "　固定解除 ×";
+      button.onclick = () => {
+        moments.delete(key);
+        showMoments();
+        updateCuts();
+        pin.focus();
+      };
+      list.append(button);
+    }
+    list.scrollTop = list.scrollHeight;
+  }
+
+  pin.onclick = () => {
+    stop();
+    const range = Cuts.moment(video.currentTime, clip.duration);
+    moments.set(range.join("/"), range);
+    showMoments();
+    updateCuts();
+  };
+
   function applySelection(choices, lower) {
     if (reviewing) stop();
-    ranges = choices.filter(({ check }) => check.checked).map(({ range }) => range);
+    const selected = choices.filter(({ check }) => check.checked).map(({ range }) => range);
+    ranges = Cuts.withMoments(selected, moments.values());
     const total = ranges.reduce((v, [s, e]) => v + e - s, 0);
     byId("kept").textContent = fmt(total);
     byId("count").textContent = ranges.length + " 区間";
@@ -318,6 +348,8 @@
   }
   function reset() {
     excluded.clear();
+    moments.clear();
+    showMoments();
     threshold.value = defaultLower;
     minimum.value = defaultMin;
     updateCuts();
@@ -399,6 +431,9 @@
       minimum_seconds: minimum.valueAsNumber,
       intervals: ranges.map(([start, end]) => ({ start, end })),
     };
+    if (moments.size) {
+      result.protected_intervals = Array.from(moments.values(), ([start, end]) => ({ start, end }));
+    }
     const script = Cuts.command(ranges);
     byId("description").textContent =
       (sample ? "見本 · " : "") + ranges.length + " 区間、計 " + byId("kept").textContent + " 秒";

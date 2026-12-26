@@ -59,6 +59,26 @@ const Cuts = (() => {
     return gaps;
   }
 
+  // Centre on the playhead, sliding the window inward at either edge.
+  function moment(time, duration) {
+    if (!Number.isFinite(time) || !Number.isFinite(duration) || round(duration) <= 0) {
+      throw new RangeError("Invalid playhead or duration");
+    }
+    const end = round(Math.min(duration, Math.max(1, time + 0.5)));
+    return [round(Math.max(0, end - 1)), end];
+  }
+
+  function withMoments(selected, moments) {
+    const merged = [];
+    const intervals = [...selected, ...moments].sort(([a], [b]) => a - b);
+    for (const [start, end] of intervals) {
+      const last = merged.at(-1);
+      if (last && last[1] >= start) last[1] = Math.max(last[1], end);
+      else merged.push([start, end]);
+    }
+    return merged;
+  }
+
   function at(rows, time) {
     let left = 0;
     let right = rows.length;
@@ -135,7 +155,7 @@ const Cuts = (() => {
     return { times, durations, levels, waveform: waveform.map((v) => v / peak) };
   }
 
-  return { segments, keep, omitted, at, next, command, volume };
+  return { segments, keep, omitted, moment, withMoments, at, next, command, volume };
 })();
 
 if (typeof module !== "undefined") module.exports = Cuts;
